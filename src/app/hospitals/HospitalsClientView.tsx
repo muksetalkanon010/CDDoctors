@@ -470,11 +470,10 @@ export default function HospitalsClientView({
                         {hospital.description}
                       </p>
 
-                      {/* Doctor Count Badge */}
+                      {/* Doctor Count (Clean Blue Text, No Box/Icon) */}
                       <div className="pt-1 flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-sky-50 text-sky-800 rounded-xl font-extrabold border border-sky-100/90 text-xs">
-                          <Stethoscope className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                          <span><strong className="text-sky-900 font-black">{hospital._count.doctors}</strong> জন বিশেষজ্ঞ ডাক্তার</span>
+                        <span className="text-xs font-extrabold text-sky-700">
+                          <strong className="font-black">{hospital._count.doctors}</strong> জন বিশেষজ্ঞ ডাক্তার
                         </span>
                       </div>
 
@@ -550,12 +549,6 @@ export default function HospitalsClientView({
                   </div>
 
                   <div className="space-y-1.5 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-700 bg-sky-100/80 px-2 py-0.5 rounded-md">
-                        {hospital.hospitalType}
-                      </span>
-                    </div>
-
                     <h3 className="font-black text-base sm:text-lg text-nuvicaNavy-900 leading-snug group-hover:text-sky-600 transition-colors line-clamp-2 break-words">
                       <Link href={`/hospitals/${hospital.slug}`}>{hospital.name}</Link>
                     </h3>
@@ -565,14 +558,13 @@ export default function HospitalsClientView({
                       <span className="line-clamp-2">{hospital.address}</span>
                     </p>
 
-                    {/* Doctor Count & Established Year directly below Location */}
-                    <div className="pt-0.5 flex items-center gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-sky-50 text-sky-800 rounded-lg font-bold border border-sky-100 text-[11px]">
-                        <Stethoscope className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                        <span><strong className="text-sky-900 font-black">{hospital._count.doctors}</strong> জন বিশেষজ্ঞ ডাক্তার</span>
+                    {/* Doctor Count & Established Year directly below Location (Clean Text, No Box/Icon) */}
+                    <div className="pt-0.5 flex items-center gap-3 flex-wrap">
+                      <span className="text-xs font-extrabold text-sky-700">
+                        <strong className="font-black">{hospital._count.doctors}</strong> জন বিশেষজ্ঞ ডাক্তার
                       </span>
                       {hospital.establishedYear && (
-                        <span className="text-[11px] text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/60">
+                        <span className="text-xs text-slate-500 font-semibold">
                           স্থাপিত: {hospital.establishedYear}
                         </span>
                       )}

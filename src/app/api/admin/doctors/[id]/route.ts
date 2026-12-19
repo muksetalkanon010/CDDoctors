@@ -48,6 +48,8 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       status,
       availableDays, // Array of numbers e.g. [6, 0, 1, 2, 3, 4]
       scheduleSlots, // Array of { days: number[], startTime: string, endTime: string }
+      isTelemedicineAvailable,
+      telemedicineFee,
     } = body;
 
     // Verify doctor exists before updating
@@ -94,6 +96,14 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       photoUrl: photoUrl || existingDoctor.photoUrl,
       posterUrl: posterUrl !== undefined ? (posterUrl || null) : (existingDoctor as any).posterUrl,
       status: status || existingDoctor.status,
+      isTelemedicineAvailable:
+        isTelemedicineAvailable !== undefined
+          ? Boolean(isTelemedicineAvailable)
+          : existingDoctor.isTelemedicineAvailable,
+      telemedicineFee:
+        telemedicineFee !== undefined
+          ? Number(telemedicineFee) || 500
+          : existingDoctor.telemedicineFee,
     };
 
     if (hospitalId && hospitalId !== existingDoctor.hospitalId) {

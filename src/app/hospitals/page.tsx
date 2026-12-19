@@ -43,9 +43,35 @@ export default async function HospitalsPage({ searchParams }: PageProps) {
       where: {
         status: { in: ['ACTIVE', 'APPROVED'] },
       },
-      include: {
-        district: { include: { division: true } },
-        facilities: true,
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        hospitalType: true,
+        address: true,
+        phone: true,
+        emergencyPhone: true,
+        logoUrl: true,
+        coverUrl: true,
+        isFeatured: true,
+        status: true,
+        districtId: true,
+        district: {
+          select: {
+            id: true,
+            nameBn: true,
+            nameEn: true,
+            slug: true,
+            division: {
+              select: {
+                id: true,
+                nameBn: true,
+                nameEn: true,
+              },
+            },
+          },
+        },
+        facilities: { select: { id: true, facilityName: true } },
         _count: { select: { doctors: true, departments: true, reviews: true } },
       },
       orderBy: [{ isFeatured: 'desc' }, { name: 'asc' }],

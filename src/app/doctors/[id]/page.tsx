@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import { db } from '@/lib/db';
@@ -6,6 +6,33 @@ import { FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 import DoctorDetailClientView from './DoctorDetailClientView';
 
 export const revalidate = 60;
+
+const getCachedDoctor = cache(async (id: string) => {
+  try {
+    const dbDoctor = await db.doctor.findFirst({
+      where: {
+        OR: [{ id }, { slug: id }],
+      },
+      include: {
+        hospital: { include: { district: true } },
+        department: true,
+        schedules: {
+          where: { approvalStatus: 'APPROVED' },
+          orderBy: { dayOfWeek: 'asc' },
+        },
+        _count: {
+          select: {
+            posts: { where: { isPublished: true } },
+          },
+        },
+      },
+    });
+    return { doctor: dbDoctor, dbFailed: false };
+  } catch (err) {
+    console.error('Error fetching doctor details from DB:', err);
+    return { doctor: null, dbFailed: true };
+  }
+});
 
 interface PageProps {
   params: {
@@ -16,28 +43,8 @@ interface PageProps {
 // Generate Dynamic SEO Metadata
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = params;
-  let doctor: any = null;
-
-  try {
-    doctor = await db.doctor.findFirst({
-      where: {
-        OR: [
-          { id },
-          { slug: id },
-        ],
-      },
-      include: {
-        hospital: true,
-        department: true,
-      },
-    }).catch(() => null);
-  } catch (err) {
-    console.error('Error generating metadata for doctor:', err);
-  }
-
-  if (!doctor) {
-    doctor = FALLBACK_DOCTORS.find((d) => d.id === id || d.slug === id) || null;
-  }
+  const { doctor: dbDoc } = await getCachedDoctor(id);
+  const doctor: any = dbDoc || FALLBACK_DOCTORS.find((d) => d.id === id || d.slug === id) || null;
 
   if (!doctor) {
     return {
@@ -88,37 +95,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function DoctorProfilePage({ params }: PageProps) {
   const { id } = params;
-  let doctor: any = null;
-  let dbFailed = false;
-
-  try {
-    const dbDoctor = await db.doctor.findFirst({
-      where: {
-        OR: [
-          { id },
-          { slug: id },
-        ],
-      },
-      include: {
-        hospital: { include: { district: true } },
-        department: true,
-        schedules: {
-          where: { approvalStatus: 'APPROVED' },
-          orderBy: { dayOfWeek: 'asc' },
-        },
-        _count: {
-          select: {
-            posts: { where: { isPublished: true } },
-          },
-        },
-      },
-    });
-
-    doctor = dbDoctor;
-  } catch (err) {
-    dbFailed = true;
-    console.error('Error fetching doctor details from DB:', err);
-  }
+  const { doctor: dbDoctor, dbFailed } = await getCachedDoctor(id);
+  let doctor: any = dbDoctor;
 
   // Only fall back to static doctors if the database query itself failed
   if (dbFailed && !doctor) {
@@ -189,6 +167,11 @@ export default async function DoctorProfilePage({ params }: PageProps) {
     ],
   };
 
+  const clientDoctor = {
+    ...doctor,
+    posterUrl: undefined,
+  };
+
   return (
     <>
       <script
@@ -199,7 +182,7 @@ export default async function DoctorProfilePage({ params }: PageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
-      <DoctorDetailClientView doctor={doctor} />
+      <DoctorDetailClientView doctor={clientDoctor} />
     </>
   );
 }

@@ -135,14 +135,7 @@ function formatBanglaTime(timeStr: string): string {
   return `${period} ${toBanglaDigits(displayHour)}${minFormatted} টা`;
 }
 
-function getDoctorScheduleInfo(schedules?: any[]): { daysText: string; timeText: string } {
-  if (!schedules || schedules.length === 0) {
-    return {
-      daysText: 'শনিবার হতে বৃহস্পতিবার',
-      timeText: 'বিকাল ৫ টা হতে রাত ৮ টা',
-    };
-  }
-
+function formatDaysListBn(dayNums: number[]): string {
   const BANGLA_WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];
   const DAY_FULL_BN: Record<number, string> = {
     6: 'শনিবার',
@@ -153,44 +146,62 @@ function getDoctorScheduleInfo(schedules?: any[]): { daysText: string; timeText:
     4: 'বৃহস্পতিবার',
     5: 'শুক্রবার',
   };
+  const sortedDays = BANGLA_WEEK_ORDER.filter((d) => dayNums.includes(d));
+  if (sortedDays.length === 7) return 'সপ্তাহের প্রতিদিন';
+  if (sortedDays.length === 6 && !sortedDays.includes(5)) return 'শনিবার হতে বৃহস্পতিবার';
+  if (sortedDays.length >= 3) {
+    const startIdx = BANGLA_WEEK_ORDER.indexOf(sortedDays[0]);
+    const endIdx = BANGLA_WEEK_ORDER.indexOf(sortedDays[sortedDays.length - 1]);
+    if (endIdx - startIdx + 1 === sortedDays.length) {
+      return `${DAY_FULL_BN[sortedDays[0]]} হতে ${DAY_FULL_BN[sortedDays[sortedDays.length - 1]]}`;
+    }
+    return sortedDays.map((d) => DAY_FULL_BN[d]).join(', ');
+  }
+  if (sortedDays.length === 2) return `${DAY_FULL_BN[sortedDays[0]]} ও ${DAY_FULL_BN[sortedDays[1]]}`;
+  if (sortedDays.length === 1) return `শুধুমাত্র ${DAY_FULL_BN[sortedDays[0]]}`;
+  return 'শনিবার হতে বৃহস্পতিবার';
+}
+
+function getDoctorScheduleInfo(schedules?: any[]): {
+  daysText: string;
+  timeText: string;
+  slots: { daysText: string; timeText: string }[];
+} {
+  if (!schedules || schedules.length === 0) {
+    return {
+      daysText: 'শনিবার হতে বৃহস্পতিবার',
+      timeText: 'বিকাল ৫ টা হতে রাত ৮ টা',
+      slots: [{ daysText: 'শনিবার হতে বৃহস্পতিবার', timeText: 'বিকাল ৫ টা হতে রাত ৮ টা' }],
+    };
+  }
 
   const activeDays = schedules
     .map((s) => s.dayOfWeek)
     .filter((d) => d !== undefined && d !== null);
 
-  const sortedDays = BANGLA_WEEK_ORDER.filter((d) => activeDays.includes(d));
+  const daysText = formatDaysListBn(activeDays);
 
-  let daysText = '';
-  if (sortedDays.length === 7) {
-    daysText = 'সপ্তাহের প্রতিদিন';
-  } else if (sortedDays.length === 6 && !sortedDays.includes(5)) {
-    daysText = 'শনিবার হতে বৃহস্পতিবার';
-  } else if (sortedDays.length >= 3) {
-    const startIdx = BANGLA_WEEK_ORDER.indexOf(sortedDays[0]);
-    const endIdx = BANGLA_WEEK_ORDER.indexOf(sortedDays[sortedDays.length - 1]);
-    const isContiguous = endIdx - startIdx + 1 === sortedDays.length;
-    if (isContiguous) {
-      daysText = `${DAY_FULL_BN[sortedDays[0]]} হতে ${DAY_FULL_BN[sortedDays[sortedDays.length - 1]]}`;
-    } else {
-      daysText = sortedDays.map((d) => DAY_FULL_BN[d]).join(', ');
+  const grouped = new Map<string, { days: number[]; startTime: string; endTime: string }>();
+  for (const s of schedules) {
+    const st = s?.startTime || '17:00';
+    const et = s?.endTime || '20:00';
+    const key = `${st}|${et}`;
+    if (!grouped.has(key)) {
+      grouped.set(key, { days: [], startTime: st, endTime: et });
     }
-  } else if (sortedDays.length === 2) {
-    daysText = `${DAY_FULL_BN[sortedDays[0]]} ও ${DAY_FULL_BN[sortedDays[1]]}`;
-  } else if (sortedDays.length === 1) {
-    daysText = `শুধুমাত্র ${DAY_FULL_BN[sortedDays[0]]}`;
-  } else {
-    daysText = 'শনিবার হতে বৃহস্পতিবার';
+    if (s?.dayOfWeek !== undefined && s?.dayOfWeek !== null) {
+      grouped.get(key)!.days.push(Number(s.dayOfWeek));
+    }
   }
 
-  const firstSched = schedules[0];
-  let timeText = '';
-  if (firstSched?.startTime && firstSched?.endTime) {
-    timeText = `${formatBanglaTime(firstSched.startTime)} হতে ${formatBanglaTime(firstSched.endTime)}`;
-  } else {
-    timeText = 'বিকাল ৫ টা হতে রাত ৮ টা';
-  }
+  const slots = Array.from(grouped.values()).map((g) => ({
+    daysText: formatDaysListBn(g.days),
+    timeText: `${formatBanglaTime(g.startTime)} হতে ${formatBanglaTime(g.endTime)}`,
+  }));
 
-  return { daysText, timeText };
+  const timeText = slots[0]?.timeText || 'বিকাল ৫ টা হতে রাত ৮ টা';
+
+  return { daysText, timeText, slots };
 }
 
 const DOCTOR_NAME_BANGLA_MAP: Record<string, string> = {
@@ -546,7 +557,7 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
             {/* Modal Body: Scrollable Chambers List */}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
               {chambers.map((ch, idx) => {
-                const { daysText, timeText } = getDoctorScheduleInfo(ch.schedules.length > 0 ? ch.schedules : doc.schedules);
+                const { daysText, timeText, slots } = getDoctorScheduleInfo(ch.schedules.length > 0 ? ch.schedules : doc.schedules);
                 const activeDayNumbers = (ch.schedules.length > 0 ? ch.schedules : (doc.schedules || []))
                   .map((s: any) => s.dayOfWeek)
                   .filter((d: any) => d !== undefined && d !== null);
@@ -612,9 +623,19 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
 
                     {/* Time & Direct Call CTA */}
                     <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between gap-3">
-                      <div className="space-y-0.5">
+                      <div className="space-y-1">
                         <span className="text-[10px] text-slate-400 font-bold block">রোগী দেখার সময়:</span>
-                        <span className="text-xs font-black text-sky-900 block">{timeText}</span>
+                        {slots.length > 1 ? (
+                          <div className="space-y-1">
+                            {slots.map((sl, sIdx) => (
+                              <span key={sIdx} className="text-xs font-black text-sky-900 block leading-snug">
+                                <span className="text-sky-700">{sl.daysText}:</span> {sl.timeText}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs font-black text-sky-900 block">{timeText}</span>
+                        )}
                       </div>
 
                       <a

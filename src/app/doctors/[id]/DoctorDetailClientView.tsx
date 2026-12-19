@@ -339,11 +339,16 @@ function formatBanglaTime(timeStr: string): string {
   return `${period} ${toBanglaDigits(displayHour)}${minFormatted} টা`;
 }
 
-function getDoctorScheduleInfo(schedules?: any[]): { daysText: string; timeText: string } {
+function getDoctorScheduleInfo(schedules?: any[]): {
+  daysText: string;
+  timeText: string;
+  slots: { daysText: string; timeText: string }[];
+} {
   if (!schedules || schedules.length === 0) {
     return {
       daysText: 'শনিবার হতে বৃহস্পতিবার',
       timeText: 'বিকাল ৫:০০ টা হতে রাত ৮:০০ টা',
+      slots: [{ daysText: 'শনিবার হতে বৃহস্পতিবার', timeText: 'বিকাল ৫:০০ টা হতে রাত ৮:০০ টা' }],
     };
   }
 
@@ -394,10 +399,43 @@ function getDoctorScheduleInfo(schedules?: any[]): { daysText: string; timeText:
     timeText = 'বিকাল ৫:০০ টা হতে রাত ৮:০০ টা';
   }
 
-  return { daysText, timeText };
+  const grouped = new Map<string, { days: number[]; startTime: string; endTime: string }>();
+  for (const s of schedules) {
+    const st = s?.startTime || '17:00';
+    const et = s?.endTime || '20:00';
+    const key = `${st}|${et}`;
+    if (!grouped.has(key)) grouped.set(key, { days: [], startTime: st, endTime: et });
+    if (s?.dayOfWeek !== undefined && s?.dayOfWeek !== null) {
+      grouped.get(key)!.days.push(Number(s.dayOfWeek));
+    }
+  }
+
+  const slots = Array.from(grouped.values()).map((g) => {
+    const sDays = BANGLA_WEEK_ORDER.filter((d) => g.days.includes(d));
+    let dLabel = 'শনিবার হতে বৃহস্পতিবার';
+    if (sDays.length === 7) dLabel = 'সপ্তাহের প্রতিদিন';
+    else if (sDays.length === 6 && !sDays.includes(5)) dLabel = 'শনিবার হতে বৃহস্পতিবার';
+    else if (sDays.length >= 3) {
+      const si = BANGLA_WEEK_ORDER.indexOf(sDays[0]);
+      const ei = BANGLA_WEEK_ORDER.indexOf(sDays[sDays.length - 1]);
+      dLabel =
+        ei - si + 1 === sDays.length
+          ? `${DAY_FULL_BN[sDays[0]]} হতে ${DAY_FULL_BN[sDays[sDays.length - 1]]}`
+          : sDays.map((d) => DAY_FULL_BN[d]).join(', ');
+    } else if (sDays.length === 2) dLabel = `${DAY_FULL_BN[sDays[0]]} ও ${DAY_FULL_BN[sDays[1]]}`;
+    else if (sDays.length === 1) dLabel = `শুধুমাত্র ${DAY_FULL_BN[sDays[0]]}`;
+
+    return {
+      daysText: dLabel,
+      timeText: `${formatBanglaTime(g.startTime)} হতে ${formatBanglaTime(g.endTime)}`,
+    };
+  });
+
+  return { daysText, timeText, slots };
 }
 
 export default function DoctorDetailClientView({ doctor }: DoctorDetailClientProps) {
+  const isTelemedicineEnabled = Boolean(doctor.isTelemedicineAvailable);
   const [showImageLightbox, setShowImageLightbox] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
@@ -1404,13 +1442,15 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
             <div
               className="absolute bottom-0 h-[2.5px] transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] pointer-events-none"
               style={{
-                width: '33.333%',
+                width: isTelemedicineEnabled ? '33.333%' : '50%',
                 transform: `translate3d(${
                   activeTab === 'DETAILS'
                     ? '0%'
-                    : activeTab === 'TELEMEDICINE'
+                    : isTelemedicineEnabled && activeTab === 'TELEMEDICINE'
                     ? '100%'
-                    : '200%'
+                    : isTelemedicineEnabled
+                    ? '200%'
+                    : '100%'
                 }, 0, 0)`,
               }}
             >
@@ -1430,18 +1470,20 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
               <span className="leading-none">Details</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('TELEMEDICINE')}
-              className={`relative z-10 flex-1 py-4 px-4 text-[14px] sm:text-[15px] font-extrabold inline-flex items-center justify-center gap-2 transition-colors duration-200 cursor-pointer select-none active:scale-[0.98] leading-none ${
-                activeTab === 'TELEMEDICINE'
-                  ? 'text-sky-700'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Video className={`w-4 h-4 shrink-0 transition-colors duration-200 ${activeTab === 'TELEMEDICINE' ? 'text-sky-600' : 'text-slate-400'}`} />
-              <span className="leading-none">Telemedicine</span>
-            </button>
+            {isTelemedicineEnabled && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('TELEMEDICINE')}
+                className={`relative z-10 flex-1 py-4 px-4 text-[14px] sm:text-[15px] font-extrabold inline-flex items-center justify-center gap-2 transition-colors duration-200 cursor-pointer select-none active:scale-[0.98] leading-none ${
+                  activeTab === 'TELEMEDICINE'
+                    ? 'text-sky-700'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Video className={`w-4 h-4 shrink-0 transition-colors duration-200 ${activeTab === 'TELEMEDICINE' ? 'text-sky-600' : 'text-slate-400'}`} />
+                <span className="leading-none">Telemedicine</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1541,7 +1583,7 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
               {/* Stacked Hospital Experience Cards (Clean Modern Structure) */}
               <div className="space-y-4">
                 {chambers.map((ch: any, idx: number) => {
-                  const { daysText: chDays, timeText: chTime } = getDoctorScheduleInfo(
+                  const { daysText: chDays, timeText: chTime, slots: chSlots } = getDoctorScheduleInfo(
                     ch.schedules.length > 0 ? ch.schedules : doctor.schedules
                   );
 
@@ -1579,16 +1621,33 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
                         </button>
                       </div>
 
-                      {/* 2. Middle Section: Minimal Schedule Row (No bulky boxed widget) */}
-                      <div className="pt-2.5 pb-1 border-t border-slate-100 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs">
-                        <div className="flex items-center gap-1.5 text-slate-800 font-semibold">
-                          <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                          <span>{chDays}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-slate-500 font-normal">
-                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>{chTime}</span>
-                        </div>
+                      {/* 2. Middle Section: Minimal Schedule Row (Stacks multiple slots cleanly with right-aligned time) */}
+                      <div className="pt-2.5 pb-1 border-t border-slate-100 space-y-1.5 text-xs">
+                        {chSlots && chSlots.length > 1 ? (
+                          chSlots.map((sl: any, sIdx: number) => (
+                            <div key={sIdx} className="grid grid-cols-1 min-[400px]:grid-cols-[minmax(0,1fr)_165px] sm:grid-cols-[minmax(0,1fr)_185px] items-center gap-x-3 gap-y-0.5">
+                              <div className="flex items-center gap-1.5 text-slate-800 font-semibold min-w-0">
+                                <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                                <span className="truncate">{sl.daysText}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-slate-500 font-normal shrink-0">
+                                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span>{sl.timeText}</span>
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="grid grid-cols-1 min-[400px]:grid-cols-[minmax(0,1fr)_165px] sm:grid-cols-[minmax(0,1fr)_185px] items-center gap-x-3 gap-y-1">
+                            <div className="flex items-center gap-1.5 text-slate-800 font-semibold min-w-0">
+                              <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                              <span className="truncate">{chDays}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-slate-500 font-normal shrink-0">
+                              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span>{chTime}</span>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* 3. Bottom Section: Minimal Fee & Clean Direct Call Button */}
@@ -1643,8 +1702,8 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
               </ul>
             </div>
 
-            {/* B. Telemedicine Online Card (Clean Light Theme) */}
-            {activeTab !== 'TELEMEDICINE' ? (
+            {/* B. Telemedicine Online Card (Clean Light Theme — only shown when Telemedicine is Active) */}
+            {isTelemedicineEnabled && activeTab !== 'TELEMEDICINE' ? (
               <div className="bg-gradient-to-br from-sky-50 via-blue-50/50 to-indigo-50/30 border border-sky-200/80 rounded-3xl p-6 shadow-xs space-y-3.5 relative overflow-hidden">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-extrabold text-sky-700">
@@ -1902,13 +1961,15 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
           <div
             className="absolute bottom-0 h-[2.5px] transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] pointer-events-none"
             style={{
-              width: '33.333%',
+              width: isTelemedicineEnabled ? '33.333%' : '50%',
               transform: `translate3d(${
                 activeTab === 'DETAILS'
                   ? '0%'
-                  : activeTab === 'TELEMEDICINE'
+                  : isTelemedicineEnabled && activeTab === 'TELEMEDICINE'
                   ? '100%'
-                  : '200%'
+                  : isTelemedicineEnabled
+                  ? '200%'
+                  : '100%'
               }, 0, 0)`,
             }}
           >
@@ -1928,18 +1989,20 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
             <span className="leading-none">Details</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('TELEMEDICINE')}
-            className={`relative z-10 flex-1 inline-flex items-center justify-center gap-1.5 py-3.5 px-1 text-xs sm:text-[13px] font-extrabold transition-colors duration-200 cursor-pointer leading-none active:scale-[0.98] ${
-              activeTab === 'TELEMEDICINE'
-                ? 'text-sky-700'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Video className={`w-3.5 h-3.5 shrink-0 transition-colors duration-200 ${activeTab === 'TELEMEDICINE' ? 'text-sky-600' : 'text-slate-400'}`} />
-            <span className="leading-none">Telemedicine</span>
-          </button>
+          {isTelemedicineEnabled && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('TELEMEDICINE')}
+              className={`relative z-10 flex-1 inline-flex items-center justify-center gap-1.5 py-3.5 px-1 text-xs sm:text-[13px] font-extrabold transition-colors duration-200 cursor-pointer leading-none active:scale-[0.98] ${
+                activeTab === 'TELEMEDICINE'
+                  ? 'text-sky-700'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Video className={`w-3.5 h-3.5 shrink-0 transition-colors duration-200 ${activeTab === 'TELEMEDICINE' ? 'text-sky-600' : 'text-slate-400'}`} />
+              <span className="leading-none">Telemedicine</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1968,7 +2031,7 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
 
                 <div className="space-y-3.5">
                   {chambers.map((ch: any, idx: number) => {
-                    const { daysText: chDays, timeText: chTime } = getDoctorScheduleInfo(ch.schedules.length > 0 ? ch.schedules : doctor.schedules);
+                    const { daysText: chDays, timeText: chTime, slots: chSlots } = getDoctorScheduleInfo(ch.schedules.length > 0 ? ch.schedules : doctor.schedules);
 
                     return (
                       <div
@@ -2004,16 +2067,33 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
                           </button>
                         </div>
 
-                        {/* 2. Middle Row: Minimal Schedule Row (No bulky boxed widget) */}
-                        <div className="pt-2 pb-1 border-t border-slate-100 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
-                          <div className="flex items-center gap-1.5 text-slate-800 font-semibold">
-                            <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                            <span>{chDays}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-slate-500 font-normal">
-                            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span>{chTime}</span>
-                          </div>
+                        {/* 2. Middle Row: Minimal Schedule Row (Stacks multiple slots cleanly with right-aligned time) */}
+                        <div className="pt-2 pb-1 border-t border-slate-100 space-y-1.5 text-xs">
+                          {chSlots && chSlots.length > 1 ? (
+                            chSlots.map((sl: any, sIdx: number) => (
+                              <div key={sIdx} className="grid grid-cols-1 min-[400px]:grid-cols-[minmax(0,1fr)_165px] sm:grid-cols-[minmax(0,1fr)_185px] items-center gap-x-3 gap-y-0.5">
+                                <div className="flex items-center gap-1.5 text-slate-800 font-semibold min-w-0">
+                                  <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                                  <span className="truncate">{sl.daysText}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-slate-500 font-normal shrink-0">
+                                  <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  <span>{sl.timeText}</span>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="grid grid-cols-1 min-[400px]:grid-cols-[minmax(0,1fr)_165px] sm:grid-cols-[minmax(0,1fr)_185px] items-center gap-x-3 gap-y-1">
+                              <div className="flex items-center gap-1.5 text-slate-800 font-semibold min-w-0">
+                                <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                                <span className="truncate">{chDays}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-slate-500 font-normal shrink-0">
+                                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span>{chTime}</span>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* 3. Bottom Row: Minimal Fee & Clean Direct Call Button */}
@@ -2056,31 +2136,33 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
                 </div>
               </div>
 
-              {/* Light Theme Telemedicine Promo Banner */}
-              <div className="bg-gradient-to-br from-sky-50 via-blue-50/50 to-slate-50 p-4 rounded-3xl border border-sky-200/80 space-y-2.5">
-                <div className="flex items-center justify-between text-xs font-extrabold">
-                  <span className="text-sky-900 flex items-center gap-1.5">
-                    <Video className="w-4 h-4 text-sky-600" />
-                    <span>টেলিমেডিসিন ভিডিও পরামর্শ</span>
-                  </span>
-                  <span className="text-emerald-700 font-black">
-                    ৳ {toBanglaDigits(doctor.telemedicineFee || 500)} টাকা
-                  </span>
+              {/* Light Theme Telemedicine Promo Banner (only shown when Telemedicine is Active) */}
+              {isTelemedicineEnabled && (
+                <div className="bg-gradient-to-br from-sky-50 via-blue-50/50 to-slate-50 p-4 rounded-3xl border border-sky-200/80 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-extrabold">
+                    <span className="text-sky-900 flex items-center gap-1.5">
+                      <Video className="w-4 h-4 text-sky-600" />
+                      <span>টেলিমেডিসিন ভিডিও পরামর্শ</span>
+                    </span>
+                    <span className="text-emerald-700 font-black">
+                      ৳ {toBanglaDigits(doctor.telemedicineFee || 500)} টাকা
+                    </span>
+                  </div>
+                  <p className="text-[11.5px] text-slate-600 leading-relaxed font-normal">
+                    ঘরে বসেই সরাসরি ভিডিও কলে বিশেষজ্ঞ পরামর্শ ও তাৎক্ষণিক ডিজিটাল প্রেসক্রিপশন গ্রহণ করুন।
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('TELEMEDICINE')}
+                    className="w-full bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Video className="w-3.5 h-3.5 text-white" />
+                    <span>ভিডিও পরামর্শের নিয়ম ও সময় দেখুন</span>
+                  </button>
                 </div>
-                <p className="text-[11.5px] text-slate-600 leading-relaxed font-normal">
-                  ঘরে বসেই সরাসরি ভিডিও কলে বিশেষজ্ঞ পরামর্শ ও তাৎক্ষণিক ডিজিটাল প্রেসক্রিপশন গ্রহণ করুন।
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('TELEMEDICINE')}
-                  className="w-full bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                >
-                  <Video className="w-3.5 h-3.5 text-white" />
-                  <span>ভিডিও পরামর্শের নিয়ম ও সময় দেখুন</span>
-                </button>
-              </div>
+              )}
             </>
-          ) : activeTab === 'TELEMEDICINE' ? (
+          ) : isTelemedicineEnabled && activeTab === 'TELEMEDICINE' ? (
             renderTelemedicineContent()
           ) : (
             renderPostsFeed()

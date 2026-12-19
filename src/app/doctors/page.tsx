@@ -46,10 +46,68 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
       where: {
         status: 'ACTIVE',
       },
-      include: {
-        hospital: { include: { district: { include: { division: true } } } },
-        department: true,
-        schedules: true,
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        degrees: true,
+        specialization: true,
+        bmdcNumber: true,
+        experienceYears: true,
+        consultationFee: true,
+        chamberRoom: true,
+        phone: true,
+        photoUrl: true,
+        isTelemedicineAvailable: true,
+        telemedicineFee: true,
+        status: true,
+        hospitalId: true,
+        departmentId: true,
+        hospital: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            address: true,
+            phone: true,
+            district: {
+              select: {
+                id: true,
+                nameBn: true,
+                nameEn: true,
+                slug: true,
+                division: {
+                  select: {
+                    id: true,
+                    nameBn: true,
+                    nameEn: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        department: {
+          select: {
+            id: true,
+            nameBn: true,
+            nameEn: true,
+          },
+        },
+        schedules: {
+          select: {
+            id: true,
+            dayOfWeek: true,
+            startTime: true,
+            endTime: true,
+            chamberName: true,
+            chamberAddress: true,
+            roomNumber: true,
+            district: true,
+            consultationFee: true,
+            isTelemedicine: true,
+          },
+        },
       },
       orderBy: { experienceYears: 'desc' },
     });

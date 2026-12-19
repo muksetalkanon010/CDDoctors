@@ -81,6 +81,8 @@ function CreateDoctorForm() {
     hospitalId: presetHospitalId,
     status: 'ACTIVE',
     availableDays: [6, 0, 1, 2, 3, 4],
+    isTelemedicineAvailable: false,
+    telemedicineFee: 500,
   });
 
   const [scheduleSlots, setScheduleSlots] = useState<
@@ -612,6 +614,51 @@ function CreateDoctorForm() {
                 placeholder="e.g. +880 1711-000000"
                 className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
               />
+            </div>
+
+            {/* Telemedicine Active / Inactive Toggle */}
+            <div className="sm:col-span-2 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+                <div>
+                  <span className="block text-xs font-black text-slate-800">Telemedicine Service (টেলিমেডিসিন)</span>
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {formData.isTelemedicineAvailable
+                      ? 'Active — প্রোফাইলে টেলিমেডিসিন অপশন দেখাবে'
+                      : 'Inactive — প্রোফাইলে শুধু Details ও Posts দেখাবে'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      isTelemedicineAvailable: !prev.isTelemedicineAvailable,
+                    }))
+                  }
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer shrink-0 ${
+                    formData.isTelemedicineAvailable
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                  }`}
+                >
+                  {formData.isTelemedicineAvailable ? 'Active' : 'Inactive'}
+                </button>
+              </div>
+
+              {formData.isTelemedicineAvailable && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-700">Telemedicine Fee (৳)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    name="telemedicineFee"
+                    value={formData.telemedicineFee}
+                    onChange={handleInputChange}
+                    placeholder="e.g. 500"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

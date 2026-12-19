@@ -46,6 +46,8 @@ export async function POST(request: Request) {
       scheduleSlots, // Array of { days: number[], startTime: string, endTime: string }
       departmentId,
       status,
+      isTelemedicineAvailable,
+      telemedicineFee,
     } = body;
 
     if (!name || !degrees || !specialization || !bmdcNumber) {
@@ -121,6 +123,8 @@ export async function POST(request: Request) {
           photoUrl: photoUrl || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=400&auto=format&fit=crop&q=80',
           posterUrl: posterUrl || null,
           status: status || 'ACTIVE',
+          isTelemedicineAvailable: Boolean(isTelemedicineAvailable),
+          telemedicineFee: telemedicineFee !== undefined ? Number(telemedicineFee) || 500 : 500,
         },
       });
 
