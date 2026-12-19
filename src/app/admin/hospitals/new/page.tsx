@@ -58,7 +58,7 @@ export default function CreateHospitalPage() {
       .then((r) => r.json())
       .then((data) => {
         const role = data?.user?.role;
-        if (!data?.authenticated || (role !== 'SUPER_ADMIN' && role !== 'OWNER_ADMIN')) {
+        if (!data?.user || (role !== 'SUPER_ADMIN' && role !== 'OWNER_ADMIN')) {
           router.replace('/admin/login');
         }
       })

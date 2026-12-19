@@ -6,7 +6,7 @@ export async function GET() {
   try {
     const session = await getSession();
     if (!session) {
-      return NextResponse.json({ user: null });
+      return NextResponse.json({ authenticated: false, user: null });
     }
 
     let userRecord: any = null;
@@ -60,6 +60,7 @@ export async function GET() {
     }
 
     return NextResponse.json({
+      authenticated: true,
       user: {
         ...session,
         phone: userRecord?.phone || null,
@@ -72,6 +73,6 @@ export async function GET() {
       hospital,
     });
   } catch (error) {
-    return NextResponse.json({ user: null });
+    return NextResponse.json({ authenticated: false, user: null });
   }
 }
