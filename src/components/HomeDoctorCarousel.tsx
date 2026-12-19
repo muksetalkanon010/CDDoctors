@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { 
   Building2, 
@@ -93,22 +93,35 @@ function shuffleArray<T>(array: T[]): T[] {
 }
 
 export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps) {
+  const uniqueDoctors = useMemo(() => {
+    const seen = new Set<string>();
+    return (doctors || []).filter((doc) => {
+      if (!doc?.id || seen.has(doc.id)) return false;
+      seen.add(doc.id);
+      return true;
+    });
+  }, [doctors]);
+
   const [shuffledDoctors, setShuffledDoctors] = useState<DoctorItem[]>([]);
 
   // Shuffle doctors on mount
   useEffect(() => {
-    if (doctors && doctors.length > 0) {
-      setShuffledDoctors(shuffleArray(doctors).slice(0, 10));
+    if (uniqueDoctors.length > 0) {
+      setShuffledDoctors(shuffleArray(uniqueDoctors).slice(0, 10));
+    } else {
+      setShuffledDoctors([]);
     }
-  }, [doctors]);
+  }, [uniqueDoctors]);
 
-  const displayDoctors = shuffledDoctors.length > 0 ? shuffledDoctors : doctors.slice(0, 10);
+  const displayDoctors = shuffledDoctors.length > 0 ? shuffledDoctors : uniqueDoctors.slice(0, 10);
   const N = displayDoctors.length;
 
-  // Create 3 cloned sets for infinite circular loop: [Set 0, Set 1, Set 2]
-  const extendedDoctors = N > 0 
+  // Create 3 cloned sets for infinite circular loop only when needed
+  const extendedDoctors = N > 0
     ? [...displayDoctors, ...displayDoctors, ...displayDoctors]
     : [];
+  const mobileDoctors = N > 1 ? extendedDoctors : displayDoctors;
+  const desktopDoctors = N > 4 ? extendedDoctors : displayDoctors;
 
   const [currentIndex, setCurrentIndex] = useState(N > 0 ? N : 0);
   const [isTransitioning, setIsTransitioning] = useState(true);
@@ -133,7 +146,7 @@ export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps)
   const activeDotIndex = N > 0 ? ((currentIndex % N) + N) % N : 0;
 
   const handleNext = useCallback(() => {
-    if (N === 0 || isAnimatingRef.current) return;
+    if (N <= 1 || isAnimatingRef.current) return;
     isAnimatingRef.current = true;
     setIsTransitioning(true);
 
@@ -152,7 +165,7 @@ export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps)
   }, [N]);
 
   const handlePrev = useCallback(() => {
-    if (N === 0 || isAnimatingRef.current) return;
+    if (N <= 1 || isAnimatingRef.current) return;
     isAnimatingRef.current = true;
     setIsTransitioning(true);
 
@@ -279,11 +292,13 @@ export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps)
               : 'transition-none'
           }`}
           style={{
-            transform: `translateX(calc(11.3vw - ${(currentIndex * 77.4)}vw))`,
+            transform: N > 1
+              ? `translateX(calc(11.3vw - ${(currentIndex * 77.4)}vw))`
+              : 'translateX(11.3vw)',
           }}
         >
-          {extendedDoctors.map((doctor, idx) => {
-            const isActive = idx === currentIndex;
+          {mobileDoctors.map((doctor, idx) => {
+            const isActive = N <= 1 || idx === currentIndex;
             const docNameBn = getDoctorBanglaName(doctor.name);
             const deptName = doctor.department?.nameBn || doctor.specialization || 'বিশেষজ্ঞ বিভাগ';
             const hospitalName = doctor.hospital?.name || 'চুয়াডাঙ্গা হাসপাতাল';
@@ -347,21 +362,23 @@ export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps)
         </div>
 
         {/* 🔘 Brand Sky-Blue Pagination Dots Indicator (Synced with Card Animation) */}
-        <div className="flex items-center justify-center gap-1.5 pt-4">
-          {displayDoctors.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => goToDot(idx)}
-              aria-label={`Doctor slide ${idx + 1}`}
-              className={`h-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.25,1,0.5,1)] cursor-pointer ${
-                activeDotIndex === idx 
-                  ? 'w-6 bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 shadow-xs' 
-                  : 'w-1.5 bg-slate-300 hover:bg-slate-400'
-              }`}
-            />
-          ))}
-        </div>
+        {N > 1 && (
+          <div className="flex items-center justify-center gap-1.5 pt-4">
+            {displayDoctors.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => goToDot(idx)}
+                aria-label={`Doctor slide ${idx + 1}`}
+                className={`h-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.25,1,0.5,1)] cursor-pointer ${
+                  activeDotIndex === idx 
+                    ? 'w-6 bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 shadow-xs' 
+                    : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                }`}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* ========================================================================= */}
@@ -373,15 +390,17 @@ export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps)
           {/* Infinite Track shifting 1 card (25%) per step */}
           <div 
             className={`flex gap-6 will-change-transform ${
+              N < 4 ? 'justify-center' : ''
+            } ${
               isTransitioning 
                 ? 'transition-transform duration-500 ease-[cubic-bezier(0.25,1,0.5,1)]' 
                 : 'transition-none'
             }`}
             style={{
-              transform: `translateX(calc(-${currentIndex} * (25% + 18px)))`,
+              transform: N > 4 ? `translateX(calc(-${currentIndex} * (25% + 18px)))` : 'none',
             }}
           >
-            {extendedDoctors.map((doctor, idx) => {
+            {desktopDoctors.map((doctor, idx) => {
               const docNameBn = getDoctorBanglaName(doctor.name);
               const deptName = doctor.department?.nameBn || doctor.specialization || 'বিশেষজ্ঞ বিভাগ';
               const hospitalName = doctor.hospital?.name || 'চুয়াডাঙ্গা হাসপাতাল';
@@ -428,41 +447,45 @@ export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps)
           </div>
         </div>
 
-        {/* Desktop Left / Right Navigation Arrow Buttons */}
-        <button
-          type="button"
-          onClick={handlePrev}
-          aria-label="Previous doctors"
-          className="absolute -left-5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/95 hover:bg-white text-slate-800 hover:text-sky-600 border border-slate-200/90 shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 z-20 cursor-pointer opacity-0 group-hover/desktop-slider:opacity-100"
-        >
-          <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
-        </button>
-
-        <button
-          type="button"
-          onClick={handleNext}
-          aria-label="Next doctors"
-          className="absolute -right-5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/95 hover:bg-white text-slate-800 hover:text-sky-600 border border-slate-200/90 shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 z-20 cursor-pointer opacity-0 group-hover/desktop-slider:opacity-100"
-        >
-          <ChevronRight className="w-6 h-6 stroke-[2.5]" />
-        </button>
-
-        {/* 🔘 Desktop Indicator Dots */}
-        <div className="flex items-center justify-center gap-1.5 pt-4">
-          {displayDoctors.map((_, idx) => (
+        {/* Desktop Left / Right Navigation Arrow Buttons & Dots (only when > 4 doctors) */}
+        {N > 4 && (
+          <>
             <button
-              key={idx}
               type="button"
-              onClick={() => goToDot(idx)}
-              aria-label={`Doctor slide ${idx + 1}`}
-              className={`h-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.25,1,0.5,1)] cursor-pointer ${
-                activeDotIndex === idx 
-                  ? 'w-7 bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 shadow-xs' 
-                  : 'w-1.5 bg-slate-300 hover:bg-slate-400'
-              }`}
-            />
-          ))}
-        </div>
+              onClick={handlePrev}
+              aria-label="Previous doctors"
+              className="absolute -left-5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/95 hover:bg-white text-slate-800 hover:text-sky-600 border border-slate-200/90 shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 z-20 cursor-pointer opacity-0 group-hover/desktop-slider:opacity-100"
+            >
+              <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label="Next doctors"
+              className="absolute -right-5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/95 hover:bg-white text-slate-800 hover:text-sky-600 border border-slate-200/90 shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 z-20 cursor-pointer opacity-0 group-hover/desktop-slider:opacity-100"
+            >
+              <ChevronRight className="w-6 h-6 stroke-[2.5]" />
+            </button>
+
+            {/* 🔘 Desktop Indicator Dots */}
+            <div className="flex items-center justify-center gap-1.5 pt-4">
+              {displayDoctors.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => goToDot(idx)}
+                  aria-label={`Doctor slide ${idx + 1}`}
+                  className={`h-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.25,1,0.5,1)] cursor-pointer ${
+                    activeDotIndex === idx 
+                      ? 'w-7 bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 shadow-xs' 
+                      : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

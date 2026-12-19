@@ -52,15 +52,62 @@ export default function PrescriptionScannerPage() {
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [successSaved, setSuccessSaved] = useState(false);
 
-  const handleImageFile = (file: File) => {
-    setMimeType(file.type || 'image/jpeg');
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const base64 = e.target?.result as string;
+  const compressPrescriptionImage = (file: File): Promise<{ base64: string; mimeType: string }> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('File read failed'));
+      reader.onload = (e) => {
+        const rawDataUrl = e.target?.result as string;
+        if (!rawDataUrl) {
+          reject(new Error('Empty file data'));
+          return;
+        }
+
+        const img = new Image();
+        img.onerror = () => {
+          // Fallback to raw data URL if browser cannot decode image onto canvas
+          resolve({ base64: rawDataUrl, mimeType: file.type || 'image/jpeg' });
+        };
+        img.onload = () => {
+          try {
+            const maxDim = 1600;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const scale = Math.min(maxDim / width, maxDim / height);
+              width = Math.round(width * scale);
+              height = Math.round(height * scale);
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve({ base64: rawDataUrl, mimeType: file.type || 'image/jpeg' });
+              return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            const compressed = canvas.toDataURL('image/jpeg', 0.82);
+            resolve({ base64: compressed, mimeType: 'image/jpeg' });
+          } catch {
+            resolve({ base64: rawDataUrl, mimeType: file.type || 'image/jpeg' });
+          }
+        };
+        img.src = rawDataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleImageFile = async (file: File) => {
+    try {
+      const { base64, mimeType: finalMime } = await compressPrescriptionImage(file);
+      setMimeType(finalMime);
       setSelectedImage(base64);
-      runScan(base64, file.type || 'image/jpeg');
-    };
-    reader.readAsDataURL(file);
+      runScan(base64, finalMime);
+    } catch {
+      alert('ছবিটি লোড করা যায়নি। অনুগ্রহ করে অন্য একটি ছবি দিন।');
+    }
   };
 
   const runScan = async (imageBase64: string, mimeType: string) => {
@@ -91,11 +138,24 @@ export default function PrescriptionScannerPage() {
         return;
       }
 
-      const data = await res.json();
-      if (data.success && data.data) {
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+
+      if (res.ok && data?.success && data?.data) {
         setExtractedData(data.data);
       } else {
-        alert(data.error || 'প্রেসক্রিপশন স্ক্যান করতে সমস্যা হয়েছে।');
+        const errorMessage =
+          res.status === 413
+            ? 'ছবির সাইজ অনেক বড়। অনুগ্রহ করে ছোট বা কম রেজোলিউশনের ছবি দিন।'
+            : res.status === 504
+              ? 'সার্ভার থেকে উত্তর আসতে বেশি সময় লাগছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+              : data?.error || `প্রেসক্রিপশন স্ক্যান করতে সমস্যা হয়েছে (Code: ${res.status})।`;
+        alert(errorMessage);
       }
     } catch (err) {
       console.error('Scan failed:', err);
