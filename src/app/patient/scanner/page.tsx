@@ -179,6 +179,50 @@ export default function PrescriptionScannerPage() {
     setExtractedData({ ...extractedData, medicines: updated });
   };
 
+  const getSlotFlags = (scheduledTimes: string[] = []) => {
+    let morning = false;
+    let noon = false;
+    let night = false;
+    for (const t of scheduledTimes) {
+      const hour = parseInt(String(t).split(':')[0], 10);
+      if (hour >= 5 && hour < 12) morning = true;
+      else if (hour >= 12 && hour < 18) noon = true;
+      else night = true;
+    }
+    return { morning, noon, night };
+  };
+
+  const handleToggleTimeSlot = (index: number, slot: 'MORNING' | 'NOON' | 'NIGHT') => {
+    if (!extractedData) return;
+    const med = extractedData.medicines[index];
+    if (!med) return;
+
+    const flags = getSlotFlags(med.scheduledTimes);
+    const next = {
+      morning: slot === 'MORNING' ? !flags.morning : flags.morning,
+      noon: slot === 'NOON' ? !flags.noon : flags.noon,
+      night: slot === 'NIGHT' ? !flags.night : flags.night,
+    };
+
+    if (!next.morning && !next.noon && !next.night) {
+      return; // Keep at least one slot active
+    }
+
+    const newTimes: string[] = [];
+    if (next.morning) newTimes.push('08:30');
+    if (next.noon) newTimes.push('14:00');
+    if (next.night) newTimes.push('20:30');
+
+    const newDosage = `${next.morning ? '1' : '0'}+${next.noon ? '1' : '0'}+${next.night ? '1' : '0'}`;
+    const updated = [...extractedData.medicines];
+    updated[index] = {
+      ...med,
+      scheduledTimes: newTimes,
+      dosage: newDosage,
+    };
+    setExtractedData({ ...extractedData, medicines: updated });
+  };
+
   const handleAddBlankMedicine = () => {
     if (!extractedData) return;
     const newMed: ExtractedMedicine = {
@@ -394,6 +438,53 @@ export default function PrescriptionScannerPage() {
                     </button>
                   </div>
 
+                  {/* Morning / Noon / Night Time Slots */}
+                  {(() => {
+                    const slots = getSlotFlags(med.scheduledTimes);
+                    return (
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-500 block mb-1.5">
+                          কখন খাবেন? (সকাল / দুপুর / রাত):
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTimeSlot(idx, 'MORNING')}
+                            className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer select-none ${
+                              slots.morning
+                                ? 'bg-sky-600 text-white shadow-xs'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            সকাল
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTimeSlot(idx, 'NOON')}
+                            className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer select-none ${
+                              slots.noon
+                                ? 'bg-sky-600 text-white shadow-xs'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            দুপুর
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTimeSlot(idx, 'NIGHT')}
+                            className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer select-none ${
+                              slots.night
+                                ? 'bg-sky-600 text-white shadow-xs'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            রাত
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Timing and Meal */}
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
@@ -405,6 +496,8 @@ export default function PrescriptionScannerPage() {
                       >
                         <option value="AFTER_MEAL">খাবারের পরে</option>
                         <option value="BEFORE_MEAL">খাবারের আগে</option>
+                        <option value="WITH_MEAL">ভরা পেটে</option>
+                        <option value="EMPTY_STOMACH">খালি পেটে</option>
                       </select>
                     </div>
 
@@ -413,7 +506,7 @@ export default function PrescriptionScannerPage() {
                       <input
                         type="number"
                         min={1}
-                        max={90}
+                        max={365}
                         value={med.durationDays}
                         onChange={(e) => handleUpdateMedicine(idx, 'durationDays', parseInt(e.target.value, 10) || 7)}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-sky-600"

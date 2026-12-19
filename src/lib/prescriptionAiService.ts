@@ -34,19 +34,30 @@ const RX_EXTRACTION_SYSTEM_PROMPT = `
 You are an expert Medical Prescription Parsing AI specializing in Bangladeshi doctor prescriptions (both handwritten and computer printed).
 Your task is to analyze the prescription image and accurately extract all written medicines, clinical findings, doctor details, and dosages into clean JSON format.
 
-Bangladeshi Prescription Conventions:
-- Dosages are often written as:
-  - "1+0+1" (Morning 1 + Night 1, usually 08:30 AM & 08:30 PM)
-  - "1+1+1" (Morning + Afternoon + Night, usually 08:30 AM, 02:00 PM, 08:30 PM)
-  - "0+0+1" (Night only, usually 09:00 PM)
-  - "1+0+0" (Morning only, usually 08:00 AM)
-  - "১+০+১" (Bangla numbers)
+Bangladeshi Prescription Conventions (Handwritten & Computerized):
+- Dosages (Morning + Noon + Night):
+  - "1+0+1" / "১+০+১" / "1-0-1" / "BD" / "BID" / "সকাল ও রাত" -> Morning + Night -> scheduledTimes: ["08:30", "20:30"]
+  - "1+1+1" / "১+১+১" / "1-1-1" / "TDS" / "TID" / "৩ বেলা" -> Morning + Noon + Night -> scheduledTimes: ["08:30", "14:00", "20:30"]
+  - "0+0+1" / "০+০+১" / "0-0-1" / "HS" / "রাতে" -> Night only -> scheduledTimes: ["20:30"]
+  - "1+0+0" / "১+০+০" / "1-0-0" / "OD" / "সকালে" -> Morning only -> scheduledTimes: ["08:30"]
+  - "0+1+0" / "০+১+০" / "0-1-0" / "দুপুরে" -> Noon only -> scheduledTimes: ["14:00"]
+  - "1+1+0" / "১+১+০" -> Morning + Noon -> scheduledTimes: ["08:30", "14:00"]
+  - "0+1+1" / "০+১+১" -> Noon + Night -> scheduledTimes: ["14:00", "20:30"]
+  - Note: In handwritten Rx, "1" may look like a vertical stroke or "১", and "0" may look like a dot/dash/circle. Read each position (Morning + Noon + Night) carefully!
 - Meal timings:
-  - "খাওয়ার পরে" / "pc" / "after meal" -> AFTER_MEAL
-  - "খাওয়ার আগে" / "ac" / "before meal" -> BEFORE_MEAL
+  - "খাওয়ার পরে" / "খাবারের পর" / "pc" / "after meal" -> AFTER_MEAL
+  - "খাওয়ার আগে" / "খাবারের আগে" / "ac" / "before meal" -> BEFORE_MEAL
   - "ভরা পেটে" -> WITH_MEAL
   - "খালি পেটে" -> EMPTY_STOMACH
-- Durations: "৭ দিন", "১৪ দিন", "১ মাস", "চলবে" (ongoing -> 30 days)
+- Durations (CRITICAL - convert accurately!):
+  - "৭ দিন" / "7 days" / "7d" / "১ সপ্তাহ" / "1 week" -> durationDays: 7
+  - "১০ দিন" / "10 days" / "10d" -> durationDays: 10
+  - "১৪ দিন" / "14 days" / "২ সপ্তাহ" / "2 weeks" -> durationDays: 14
+  - "১৫ দিন" / "15 days" / "15d" -> durationDays: 15
+  - "১ মাস" / "1 month" / "1 mo" / "1M" / "৩০ দিন" / "চলবে" / "continue" -> durationDays: 30
+  - "২ মাস" / "2 months" / "2 mo" / "2M" / "৬০ দিন" -> durationDays: 60
+  - "৩ মাস" / "3 months" / "3 mo" / "3M" / "৯০ দিন" -> durationDays: 90
+  - Look carefully at Bengali "১ মাস" vs "৭ দিন" and "২ মাস" vs "৬ দিন" — do NOT confuse "২ মাস" with 6 days or "১ মাস" with 7 days!
 
 OUTPUT MUST BE VALID STRICT JSON ONLY.
 CRITICAL ACCURACY RULES:
@@ -70,6 +81,7 @@ CRITICAL ACCURACY RULES:
       "timing": "AFTER_MEAL",
       "timingBn": "খাওয়ার পরে",
       "scheduledTimes": ["08:30", "20:30"],
+      "durationText": "Exact duration text written on Rx (e.g. ২ মাস, ১৫ দিন, চলবে) or null",
       "durationDays": 7,
       "instructions": "brief instruction if written, or null"
     }
@@ -78,29 +90,75 @@ CRITICAL ACCURACY RULES:
 `;
 
 /**
+ * Normalizes Bengali digits to English digits
+ */
+function normalizeDigits(str: string): string {
+  const bn = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  return str.replace(/[০-৯]/g, (d) => {
+    const idx = bn.indexOf(d);
+    return idx >= 0 ? String(idx) : d;
+  });
+}
+
+/**
+ * Accurately converts durationText (e.g. "২ মাস", "1 month", "15 days", "চলবে") or raw number to days
+ */
+export function normalizeDurationDays(rawDays: any, durationText?: any): number {
+  if (typeof durationText === 'string' && durationText.trim()) {
+    const text = normalizeDigits(durationText).toLowerCase().trim();
+    if (text.includes('চলবে') || text.includes('continue') || text.includes('cont')) {
+      return 30;
+    }
+    const numMatch = text.match(/(\d+(\.\d+)?)/);
+    const num = numMatch ? parseFloat(numMatch[1]) : 0;
+    if (num > 0) {
+      if (text.includes('মাস') || text.includes('month') || /\b\d+\s*m\b/.test(text) || text.includes('mo')) {
+        return Math.min(365, Math.round(num * 30));
+      }
+      if (text.includes('সপ্তাহ') || text.includes('week') || /\b\d+\s*w\b/.test(text)) {
+        return Math.min(365, Math.round(num * 7));
+      }
+      if (text.includes('দিন') || text.includes('day') || /\b\d+\s*d\b/.test(text)) {
+        return Math.min(365, Math.round(num));
+      }
+    }
+  }
+  const parsed = typeof rawDays === 'number' ? rawDays : parseInt(normalizeDigits(String(rawDays || '')), 10);
+  if (!Number.isNaN(parsed) && parsed > 0) {
+    return Math.min(365, Math.round(parsed));
+  }
+  return 7;
+}
+
+/**
  * Calculates standard Bangladeshi medication times based on dosage pattern
  */
 export function calculateScheduledTimes(dosage: string): string[] {
-  const clean = dosage.replace(/\s+/g, '').replace(/১/g, '1').replace(/০/g, '0').replace(/২/g, '2');
-  
-  if (clean === '1+0+1' || clean === '১+০+১' || clean === '1-0-1') {
-    return ['08:30', '20:30'];
+  const normalized = normalizeDigits(dosage || '').toUpperCase().trim();
+  const tripleMatch = normalized.match(/^(\d+)\s*[+\-/]\s*(\d+)\s*[+\-/]\s*(\d+)$/);
+  if (tripleMatch) {
+    const times: string[] = [];
+    if (parseInt(tripleMatch[1], 10) > 0) times.push('08:30');
+    if (parseInt(tripleMatch[2], 10) > 0) times.push('14:00');
+    if (parseInt(tripleMatch[3], 10) > 0) times.push('20:30');
+    if (times.length > 0) return times;
   }
-  if (clean === '1+1+1' || clean === '১+১+১' || clean === '1-1-1') {
-    return ['08:30', '14:00', '20:30'];
+
+  const compact = normalized.replace(/\s+/g, '');
+  if (compact === '1+1+1+1') return ['06:00', '12:00', '18:00', '23:00'];
+  if (compact === 'BD' || compact === 'BID') return ['08:30', '20:30'];
+  if (compact === 'TDS' || compact === 'TID') return ['08:30', '14:00', '20:30'];
+  if (compact === 'HS') return ['20:30'];
+  if (compact === 'OD' || compact === 'QD') return ['08:30'];
+
+  if (normalized.includes('সকাল') || normalized.includes('দুপুর') || normalized.includes('রাত')) {
+    const times: string[] = [];
+    if (normalized.includes('সকাল')) times.push('08:30');
+    if (normalized.includes('দুপুর')) times.push('14:00');
+    if (normalized.includes('রাত')) times.push('20:30');
+    if (times.length > 0) return times;
   }
-  if (clean === '0+0+1' || clean === '০+০+১' || clean === '0-0-1') {
-    return ['21:00'];
-  }
-  if (clean === '1+0+0' || clean === '১+০+০' || clean === '1-0-0') {
-    return ['08:00'];
-  }
-  if (clean === '0+1+0' || clean === '০+১+০' || clean === '0-1-0') {
-    return ['14:00'];
-  }
-  if (clean === '1+1+1+1' || clean === '১+১+১+১') {
-    return ['06:00', '12:00', '18:00', '23:00'];
-  }
+
   return ['08:30', '20:30'];
 }
 
@@ -204,6 +262,8 @@ export async function parsePrescriptionWithAi(
       .map((m: any, idx: number) => {
         const dosage = (m.dosage || '1+0+1').trim();
         const timing = m.timing || 'AFTER_MEAL';
+        const derivedTimes = calculateScheduledTimes(dosage);
+        const aiTimes = Array.isArray(m.scheduledTimes) && m.scheduledTimes.length > 0 ? m.scheduledTimes : null;
         return {
           id: `med-${Date.now()}-${idx}`,
           name: m.name.trim(),
@@ -211,11 +271,8 @@ export async function parsePrescriptionWithAi(
           dosage,
           timing,
           timingBn: m.timingBn || getTimingBn(timing),
-          scheduledTimes:
-            Array.isArray(m.scheduledTimes) && m.scheduledTimes.length > 0
-              ? m.scheduledTimes
-              : calculateScheduledTimes(dosage),
-          durationDays: typeof m.durationDays === 'number' && m.durationDays > 0 ? m.durationDays : 7,
+          scheduledTimes: derivedTimes.length > 0 ? derivedTimes : (aiTimes || ['08:30', '20:30']),
+          durationDays: normalizeDurationDays(m.durationDays, m.durationText),
           instructions: m.instructions || undefined,
         };
       });
