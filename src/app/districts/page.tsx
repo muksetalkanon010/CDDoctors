@@ -4,7 +4,7 @@ import { Metadata } from 'next';
 import { db } from '@/lib/db';
 import { MapPin, Building2 } from 'lucide-react';
 
-export const revalidate = 0;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: '৬৪ জেলা ও ৮ বিভাগ হাসপাতাল ডিরেক্টরি | বাংলাদেশ - CD Doctors',

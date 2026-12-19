@@ -1,11 +1,9 @@
 import { Metadata } from 'next';
 import { db } from '@/lib/db';
-import { getSession } from '@/lib/auth';
 import { FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 import DoctorsClientView from './DoctorsClientView';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'সকল বিশেষজ্ঞ ডাক্তার তালিকা ও সিরিয়াল | বাংলাদেশের চেম্বার সময়সূচি',
@@ -39,9 +37,7 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
   const query = searchParams?.q || '';
   const specialtyFilter = searchParams?.specialty || 'all';
   const paramDistrict = searchParams?.district;
-
-  const session = await getSession().catch(() => null);
-  const userDistrict = paramDistrict || session?.district || null;
+  const userDistrict = paramDistrict || null;
 
   let doctors: any[] = [];
 

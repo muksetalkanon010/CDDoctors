@@ -1,11 +1,9 @@
 import { Metadata } from 'next';
 import { db } from '@/lib/db';
-import { getSession } from '@/lib/auth';
 import HospitalsClientView from './HospitalsClientView';
 import { FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'বাংলাদেশের সেরা হাসপাতাল ও ডায়াগনস্টিক সেন্টারের তালিকা | CD Doctors',
@@ -36,9 +34,7 @@ export default async function HospitalsPage({ searchParams }: PageProps) {
   const query = searchParams?.q || '';
   const typeFilter = searchParams?.type || 'all';
   const paramDistrict = searchParams?.district;
-
-  const session = await getSession().catch(() => null);
-  const userDistrict = paramDistrict || session?.district || null;
+  const userDistrict = paramDistrict || null;
 
   let hospitals: any[] = [];
 

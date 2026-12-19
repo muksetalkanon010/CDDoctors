@@ -31,7 +31,7 @@ interface HospitalInfoProps {
 }
 
 export default function HospitalInfoTabs({ hospital, mapDirectionsUrl }: HospitalInfoProps) {
-  const [activeTab, setActiveTab] = useState<'about' | 'facilities' | 'tests' | 'contact'>('about');
+  const [activeTab, setActiveTab] = useState<'about' | 'facilities' | 'tests' | 'contact'>('facilities');
 
   let parsedBeds: any = null;
   try {
@@ -49,20 +49,8 @@ export default function HospitalInfoTabs({ hospital, mapDirectionsUrl }: Hospita
       {/* Tab Header Bar */}
       <div className="bg-slate-50/80 border-b border-slate-200/80 p-2 flex flex-wrap items-center gap-1.5">
         <button
-          onClick={() => setActiveTab('about')}
-          className={`flex-1 min-w-[130px] px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-            activeTab === 'about'
-              ? 'bg-nuvicaNavy-900 text-white shadow-md'
-              : 'text-slate-600 hover:text-nuvicaNavy-900 hover:bg-white'
-          }`}
-        >
-          <Info className="w-4 h-4 shrink-0" />
-          About Hospital
-        </button>
-
-        <button
           onClick={() => setActiveTab('facilities')}
-          className={`flex-1 min-w-[130px] px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+          className={`flex-1 min-w-[130px] px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
             activeTab === 'facilities'
               ? 'bg-nuvicaNavy-900 text-white shadow-md'
               : 'text-slate-600 hover:text-nuvicaNavy-900 hover:bg-white'
@@ -72,10 +60,34 @@ export default function HospitalInfoTabs({ hospital, mapDirectionsUrl }: Hospita
           Facilities ({hospital.facilities?.length || 0})
         </button>
 
+        <button
+          onClick={() => setActiveTab('contact')}
+          className={`flex-1 min-w-[130px] px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeTab === 'contact'
+              ? 'bg-nuvicaNavy-900 text-white shadow-md'
+              : 'text-slate-600 hover:text-nuvicaNavy-900 hover:bg-white'
+          }`}
+        >
+          <PhoneCall className="w-4 h-4 shrink-0" />
+          Contact & Location
+        </button>
+
+        <button
+          onClick={() => setActiveTab('about')}
+          className={`flex-1 min-w-[130px] px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeTab === 'about'
+              ? 'bg-nuvicaNavy-900 text-white shadow-md'
+              : 'text-slate-600 hover:text-nuvicaNavy-900 hover:bg-white'
+          }`}
+        >
+          <Info className="w-4 h-4 shrink-0" />
+          About Hospital
+        </button>
+
         {hasTests && (
           <button
             onClick={() => setActiveTab('tests')}
-            className={`flex-1 min-w-[130px] px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 min-w-[130px] px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
               activeTab === 'tests'
                 ? 'bg-nuvicaNavy-900 text-white shadow-md'
                 : 'text-slate-600 hover:text-nuvicaNavy-900 hover:bg-white'
@@ -85,18 +97,6 @@ export default function HospitalInfoTabs({ hospital, mapDirectionsUrl }: Hospita
             Tests & Pricing ({hospital.testAvailabilities?.length || 0})
           </button>
         )}
-
-        <button
-          onClick={() => setActiveTab('contact')}
-          className={`flex-1 min-w-[130px] px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-            activeTab === 'contact'
-              ? 'bg-nuvicaNavy-900 text-white shadow-md'
-              : 'text-slate-600 hover:text-nuvicaNavy-900 hover:bg-white'
-          }`}
-        >
-          <PhoneCall className="w-4 h-4 shrink-0" />
-          Contact & Location
-        </button>
       </div>
 
       {/* Tab Body Content */}

@@ -43,6 +43,7 @@ export async function POST(request: Request) {
       hospitalId,
       assignedHospitalIds, // Array of hospital IDs selected by admin
       availableDays, // Array of numbers e.g. [6, 0, 1, 2, 3, 4] (6=Sat, 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri)
+      scheduleSlots, // Array of { days: number[], startTime: string, endTime: string }
       departmentId,
       status,
     } = body;
@@ -123,19 +124,57 @@ export async function POST(request: Request) {
         },
       });
 
-      // Create weekly schedules for the selected available days
-      for (const day of daysToSchedule) {
-        await db.doctorSchedule.create({
-          data: {
+      // Create weekly schedules (supports multiple time slots across different days)
+      const scheduleRows: {
+        doctorId: string;
+        hospitalId: string;
+        roomNumber: string;
+        consultationFee: number;
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+        slotDurationMinutes: number;
+        maxPatients: number;
+      }[] = [];
+
+      if (Array.isArray(scheduleSlots) && scheduleSlots.length > 0) {
+        for (const slot of scheduleSlots) {
+          const slotDays = Array.isArray(slot?.days) ? slot.days : [];
+          const start = typeof slot?.startTime === 'string' && slot.startTime ? slot.startTime : '17:00';
+          const end = typeof slot?.endTime === 'string' && slot.endTime ? slot.endTime : '20:00';
+          for (const d of slotDays) {
+            scheduleRows.push({
+              doctorId: doctor.id,
+              hospitalId: hId,
+              roomNumber: chamberRoom || 'Chamber 101',
+              consultationFee: Number(consultationFee) || 800,
+              dayOfWeek: Number(d),
+              startTime: start,
+              endTime: end,
+              slotDurationMinutes: 20,
+              maxPatients: 15,
+            });
+          }
+        }
+      }
+
+      if (scheduleRows.length === 0) {
+        for (const day of daysToSchedule) {
+          scheduleRows.push({
             doctorId: doctor.id,
+            hospitalId: hId,
+            roomNumber: chamberRoom || 'Chamber 101',
+            consultationFee: Number(consultationFee) || 800,
             dayOfWeek: day,
             startTime: '17:00',
             endTime: '20:00',
             slotDurationMinutes: 20,
             maxPatients: 15,
-          },
-        });
+          });
+        }
       }
+
+      await db.doctorSchedule.createMany({ data: scheduleRows });
 
       try {
         await db.auditLog.create({

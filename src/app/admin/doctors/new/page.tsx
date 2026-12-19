@@ -18,7 +18,10 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
-  UserCheck
+  UserCheck,
+  Plus,
+  Trash2,
+  Clock
 } from 'lucide-react';
 import DoctorCardItem from '@/components/DoctorCardItem';
 
@@ -79,6 +82,39 @@ function CreateDoctorForm() {
     status: 'ACTIVE',
     availableDays: [6, 0, 1, 2, 3, 4],
   });
+
+  const [scheduleSlots, setScheduleSlots] = useState<
+    { days: number[]; startTime: string; endTime: string }[]
+  >([
+    { days: [6, 0, 1, 2, 3, 4], startTime: '17:00', endTime: '20:00' },
+  ]);
+
+  const toggleSlotDay = (slotIndex: number, dayId: number) => {
+    setScheduleSlots((prev) =>
+      prev.map((slot, idx) => {
+        if (idx !== slotIndex) return slot;
+        const exists = slot.days.includes(dayId);
+        return {
+          ...slot,
+          days: exists ? slot.days.filter((d) => d !== dayId) : [...slot.days, dayId],
+        };
+      })
+    );
+  };
+
+  const updateSlotTime = (slotIndex: number, field: 'startTime' | 'endTime', value: string) => {
+    setScheduleSlots((prev) =>
+      prev.map((slot, idx) => (idx === slotIndex ? { ...slot, [field]: value } : slot))
+    );
+  };
+
+  const addScheduleSlot = () => {
+    setScheduleSlots((prev) => [...prev, { days: [5], startTime: '08:00', endTime: '13:00' }]);
+  };
+
+  const removeScheduleSlot = (slotIndex: number) => {
+    setScheduleSlots((prev) => (prev.length > 1 ? prev.filter((_, idx) => idx !== slotIndex) : prev));
+  };
 
   const handleToggleSpecialtyCategory = (cat: typeof ADMIN_FILTER_CATEGORIES[0]) => {
     const current = formData.specialization.trim();
@@ -179,10 +215,15 @@ function CreateDoctorForm() {
     setSuccess(null);
 
     try {
+      const mergedDays = Array.from(new Set(scheduleSlots.flatMap((s) => s.days)));
       const res = await fetch('/api/admin/doctors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          availableDays: mergedDays,
+          scheduleSlots,
+        }),
       });
 
       const data = await res.json();
@@ -534,6 +575,20 @@ function CreateDoctorForm() {
             </div>
 
             <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">Consultation Fee (৳) *</label>
+              <input
+                type="number"
+                required
+                min={0}
+                name="consultationFee"
+                value={formData.consultationFee}
+                onChange={handleInputChange}
+                placeholder="e.g. 700"
+                className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+              />
+            </div>
+
+            <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700">Chamber Room No. *</label>
               <input
                 type="text"
@@ -561,45 +616,103 @@ function CreateDoctorForm() {
           </div>
         </div>
 
-        {/* SECTION 4: Weekly Chamber Schedule */}
+        {/* SECTION 4: Weekly Chamber Schedule (Multi-Slot Support) */}
         <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/90 shadow-sm space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-4 flex-wrap gap-3">
             <div>
               <span className="text-[10px] font-black uppercase text-sky-600 tracking-wider">Weekly Schedule</span>
               <h3 className="text-lg font-black text-nuvicaNavy-900 flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-sky-600" />
-                4. Chamber Days (চেম্বারের দিনসমূহ)
+                4. Chamber Days & Time Slots (চেম্বারের দিন ও সময়সূচী)
               </h3>
             </div>
-            <span className="text-xs font-extrabold text-sky-700 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
-              {formData.availableDays.length} Days Selected
-            </span>
+            <button
+              type="button"
+              onClick={addScheduleSlot}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-black transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Another Time Slot</span>
+            </button>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             <p className="text-xs text-slate-600 font-medium">
-              Select available chamber days for public schedule cards:
+              একাধিক সময়সূচী সেট করুন (যেমন: সোম ও মঙ্গল বিকাল ৫টা–রাত ৮টা, শুক্রবার সকাল ৮টা–দুপুর ১টা)।
             </p>
 
-            <div className="grid grid-cols-7 gap-2 text-center">
-              {WEEK_DAYS.map((day) => {
-                const isSelected = formData.availableDays.includes(day.id);
-                return (
-                  <button
-                    key={day.id}
-                    type="button"
-                    onClick={() => toggleDay(day.id)}
-                    className={`py-3 rounded-2xl text-xs font-black transition-all cursor-pointer select-none ${
-                      isSelected
-                        ? 'bg-sky-600 text-white shadow-md ring-2 ring-sky-400/40'
-                        : 'bg-slate-100 text-slate-400 hover:bg-slate-200 line-through opacity-60'
-                    }`}
-                  >
-                    {day.bn} ({day.short})
-                  </button>
-                );
-              })}
-            </div>
+            {scheduleSlots.map((slot, slotIdx) => (
+              <div
+                key={slotIdx}
+                className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-4 sm:p-5 space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-black text-nuvicaNavy-900">
+                    <Clock className="w-4 h-4 text-sky-600" />
+                    Schedule Slot #{slotIdx + 1}
+                  </span>
+                  {scheduleSlots.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeScheduleSlot(slotIdx)}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Days Selection */}
+                <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 text-center">
+                  {WEEK_DAYS.map((day) => {
+                    const isSelected = slot.days.includes(day.id);
+                    return (
+                      <button
+                        key={day.id}
+                        type="button"
+                        onClick={() => toggleSlotDay(slotIdx, day.id)}
+                        className={`py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer select-none ${
+                          isSelected
+                            ? 'bg-sky-600 text-white shadow-sm ring-2 ring-sky-400/30'
+                            : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {day.bn} ({day.short})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Time Range Selection */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      Start Time (রোগী দেখা শুরু)
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={slot.startTime}
+                      onChange={(e) => updateSlotTime(slotIdx, 'startTime', e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-slate-600">
+                      End Time (রোগী দেখা শেষ)
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={slot.endTime}
+                      onChange={(e) => updateSlotTime(slotIdx, 'endTime', e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { getSession } from '@/lib/auth';
 import { invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
 
 export const dynamic = 'force-dynamic';
@@ -39,6 +40,11 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const session = await getSession().catch(() => null);
+    if (!session) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
       hospitalId,
@@ -67,6 +73,11 @@ export async function PUT(request: Request) {
 
     if (!hospitalId) {
       return NextResponse.json({ success: false, error: 'hospitalId is required' }, { status: 400 });
+    }
+
+    const isSuper = session.role === 'SUPER_ADMIN' || session.role === 'OWNER_ADMIN';
+    if (!isSuper && session.hospitalId !== hospitalId) {
+      return NextResponse.json({ success: false, error: 'Forbidden: Hospital access denied' }, { status: 403 });
     }
 
     const bedStatsString = typeof bedStats === 'object' ? JSON.stringify(bedStats) : bedStats;

@@ -1,11 +1,9 @@
 import { Metadata } from 'next';
 import { db } from '@/lib/db';
-import { getSession } from '@/lib/auth';
 import { STATIC_AMBULANCES, AmbulanceItem } from '@/lib/staticAmbulanceData';
 import AmbulanceDirectoryClientView from '@/components/AmbulanceDirectoryClientView';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: '২৪/৭ জরুরি অ্যাম্বুলেন্স সেবা ও হেল্পলাইন নম্বর | বাংলাদেশ - CD Doctors',
@@ -23,8 +21,7 @@ export const metadata: Metadata = {
 
 
 export default async function EmergencyAmbulancePage() {
-  const session = await getSession().catch(() => null);
-  const userDistrict = session?.district || 'চুয়াডাঙ্গা';
+  const userDistrict = 'চুয়াডাঙ্গা';
 
   let ambulances: AmbulanceItem[] = [];
   let dbFailed = false;

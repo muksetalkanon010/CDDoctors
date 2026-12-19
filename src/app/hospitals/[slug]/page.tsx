@@ -17,8 +17,7 @@ import {
 import HospitalInfoTabs from './HospitalInfoTabs';
 import DoctorCardItem from '@/components/DoctorCardItem';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 const DAYS_MAP = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -193,7 +192,7 @@ export default async function HospitalProfilePage({ params }: PageProps) {
 
               <div className="flex flex-col items-center justify-center">
                 <span className="block text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                  {(hospital.facilities || []).length || 6}
+                  {(hospital.facilities || []).length}
                 </span>
                 <span className="text-[11px] sm:text-xs font-bold text-slate-400 mt-0.5 block">
                   Facilities

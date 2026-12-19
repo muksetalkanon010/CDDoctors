@@ -1,7 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
 import { db } from '@/lib/db';
-import { getSession } from '@/lib/auth';
 import { MapPin, ArrowUpRight, Phone, Building2, Stethoscope } from 'lucide-react';
 import HeroHospitalSlider from '@/components/HeroHospitalSlider';
 import HomeHospitalCarousel from '@/components/HomeHospitalCarousel';
@@ -11,12 +10,10 @@ import PatientSignupBanner from '@/components/PatientSignupBanner';
 import HomeCategoryGrid from '@/components/HomeCategoryGrid';
 import { FALLBACK_HOSPITALS, FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 export default async function HomePage() {
-  const session = await getSession().catch(() => null);
-  const userDistrict = session?.district || null;
+  const userDistrict: string | null = null;
   let registeredHospitals: any[] = [];
   let registeredDoctors: any[] = [];
   let doctorCount = 0;
@@ -147,7 +144,7 @@ export default async function HomePage() {
       </section>
 
       {/* Patient Account & Verified Sign-Up Banner (Automatically hidden for logged-in users) */}
-      <PatientSignupBanner initialSession={session} />
+      <PatientSignupBanner initialSession={null} />
 
       {/* Structured 4-Card Metric Stats Grid */}
       <StatCards 

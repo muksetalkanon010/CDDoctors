@@ -4,11 +4,48 @@ import type { NextRequest } from 'next/server';
 const AUTH_COOKIE_NAME = 'healthbd_session';
 
 export function middleware(request: NextRequest) {
-  const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  const { pathname, search } = request.nextUrl;
+  const sessionToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  const doctorToken = request.cookies.get('cddoctor_session')?.value;
 
-  if (!token) {
+  // 1. Admin routes (except /admin/login)
+  if (pathname.startsWith('/admin') && pathname !== '/admin/login') {
+    if (!sessionToken) {
+      const loginUrl = new URL('/admin/login', request.url);
+      loginUrl.searchParams.set('next', pathname + search);
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
+
+  // 2. Hospital dashboard routes
+  if (pathname.startsWith('/hospital/dashboard')) {
+    if (!sessionToken) {
+      const loginUrl = new URL('/hospital/login', request.url);
+      loginUrl.searchParams.set('next', pathname + search);
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
+
+  // 3. Doctor dashboard / prescription / assistant routes
+  if (
+    pathname.startsWith('/doctor/dashboard') ||
+    pathname.startsWith('/doctor/prescription') ||
+    pathname.startsWith('/doctor/assistant')
+  ) {
+    if (!doctorToken && !sessionToken) {
+      const loginUrl = new URL('/doctor/login', request.url);
+      loginUrl.searchParams.set('next', pathname + search);
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
+
+  // 4. Patient & Health Feed protected routes
+  if (!sessionToken) {
     const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search);
+    loginUrl.searchParams.set('next', pathname + search);
     return NextResponse.redirect(loginUrl);
   }
 
@@ -17,6 +54,16 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    '/admin',
+    '/admin/:path*',
+    '/hospital/dashboard',
+    '/hospital/dashboard/:path*',
+    '/doctor/dashboard',
+    '/doctor/dashboard/:path*',
+    '/doctor/prescription',
+    '/doctor/prescription/:path*',
+    '/doctor/assistant',
+    '/doctor/assistant/:path*',
     '/patient/med-schedule',
     '/patient/med-schedule/:path*',
     '/patient/vault',
