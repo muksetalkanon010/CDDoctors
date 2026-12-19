@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { getBdDateStr, getScheduleDayProgress } from '@/lib/medScheduleUtils';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -38,12 +39,40 @@ export async function GET(req: Request) {
       console.warn('Fallback getting schedules:', err.message);
     }
 
-    const formatted = schedules.map((s: any) => ({
-      ...s,
-      scheduledTimes: typeof s.scheduledTimesJson === 'string' 
-        ? JSON.parse(s.scheduledTimesJson || '["08:30", "20:30"]') 
-        : s.scheduledTimesJson || ['08:30', '20:30'],
-    }));
+    const todayStr = getBdDateStr();
+    const expiredIds: string[] = [];
+
+    const activeList = schedules.filter((s: any) => {
+      if (!s.isActive) return !activeOnly;
+      const progress = getScheduleDayProgress(s.startDate || todayStr, s.durationDays || 7, todayStr);
+      if (progress.isExpired) {
+        expiredIds.push(s.id);
+        return !activeOnly;
+      }
+      return true;
+    });
+
+    if (expiredIds.length > 0) {
+      await (db as any).medicineReminderSchedule
+        .updateMany({
+          where: { id: { in: expiredIds } },
+          data: { isActive: false },
+        })
+        .catch(() => null);
+    }
+
+    const formatted = activeList.map((s: any) => {
+      const progress = getScheduleDayProgress(s.startDate || todayStr, s.durationDays || 7, todayStr);
+      return {
+        ...s,
+        currentDay: progress.currentDay,
+        remainingDays: progress.remainingDays,
+        scheduledTimes:
+          typeof s.scheduledTimesJson === 'string'
+            ? JSON.parse(s.scheduledTimesJson || '["08:30", "20:30"]')
+            : s.scheduledTimesJson || ['08:30', '20:30'],
+      };
+    });
 
     return NextResponse.json({
       success: true,
@@ -72,7 +101,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = getBdDateStr();
+    const parsedDuration = Math.max(1, Math.min(365, parseInt(String(body.durationDays || 7), 10) || 7));
 
     const newSchedule = await (db as any).medicineReminderSchedule.create({
       data: {
@@ -82,7 +112,7 @@ export async function POST(req: Request) {
         dosage: body.dosage,
         timing: body.timing || 'AFTER_MEAL',
         scheduledTimesJson: JSON.stringify(body.scheduledTimes || ['08:30', '20:30']),
-        durationDays: body.durationDays || 7,
+        durationDays: parsedDuration,
         startDate: body.startDate || today,
         instructions: body.instructions || null,
         isActive: true,
@@ -94,7 +124,7 @@ export async function POST(req: Request) {
       dosage: body.dosage,
       timing: body.timing || 'AFTER_MEAL',
       scheduledTimesJson: JSON.stringify(body.scheduledTimes || ['08:30', '20:30']),
-      durationDays: body.durationDays || 7,
+      durationDays: parsedDuration,
       startDate: today,
       isActive: true,
     }));

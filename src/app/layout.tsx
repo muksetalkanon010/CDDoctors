@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { Inter, Noto_Sans_Bengali, Hind_Siliguri } from 'next/font/google';
 import localFont from 'next/font/local';
 import './globals.css';
@@ -7,6 +8,8 @@ import MobileBottomNav from '@/components/MobileBottomNav';
 import Footer from '@/components/Footer';
 import InitialLoadingScreen from '@/components/InitialLoadingScreen';
 import AiAssistantChat from '@/components/AiAssistantChat';
+import NavigationProgress from '@/components/NavigationProgress';
+import PushNotificationPrompt from '@/components/PushNotificationPrompt';
 
 const shurjo = localFont({
   src: [
@@ -98,11 +101,15 @@ export default function RootLayout({
   return (
     <html lang="bn" className={`${inter.variable} ${notoSansBengali.variable} ${hindSiliguri.variable} ${shurjo.variable}`}>
       <body className={`${inter.className} min-h-screen flex flex-col bg-white text-slate-900 antialiased font-bengali overflow-x-hidden`}>
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         <InitialLoadingScreen />
         <Navbar />
         <main className="flex-1 relative z-10">{children}</main>
         <Footer />
         <MobileBottomNav />
+        <PushNotificationPrompt />
         <AiAssistantChat />
       </body>
     </html>

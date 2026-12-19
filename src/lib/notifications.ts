@@ -1,5 +1,6 @@
 import { db } from '@/lib/db';
 import { normalizeBdPhoneNumber } from '@/lib/otpService';
+import { isWebPushConfigured, sendWebPushNotification } from '@/lib/webPush';
 
 const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 
@@ -89,7 +90,7 @@ export async function createAppointmentNotification(params: CreateAppointmentNot
     // Auto-expire appointment notifications after 14 days
     const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
 
-    return await db.notification.create({
+    const notification = await db.notification.create({
       data: {
         title,
         summary,
@@ -105,6 +106,32 @@ export async function createAppointmentNotification(params: CreateAppointmentNot
         createdBy: 'SYSTEM_APPOINTMENT',
       },
     });
+
+    if (isWebPushConfigured()) {
+      const subFilters: any[] = [{ userPhone: normalizedPhone }];
+      if (matchedUser?.id) subFilters.push({ userId: matchedUser.id });
+
+      const subs = await db.pushSubscription
+        .findMany({ where: { OR: subFilters } })
+        .catch(() => []);
+
+      for (const sub of subs) {
+        const pushRes = await sendWebPushNotification(
+          { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
+          {
+            title,
+            body: summary,
+            url: `/serial-tracker?code=${encodeURIComponent(params.appointmentCode)}`,
+            tag: `serial-${params.appointmentCode}`,
+          }
+        );
+        if (pushRes.expired) {
+          await db.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+        }
+      }
+    }
+
+    return notification;
   } catch (err) {
     console.error('Failed to create appointment notification:', err);
     return null;

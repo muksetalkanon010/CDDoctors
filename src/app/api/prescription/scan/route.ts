@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { parsePrescriptionWithAi, getFallbackPrescription } from '@/lib/prescriptionAiService';
+import { parsePrescriptionWithAi } from '@/lib/prescriptionAiService';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 
@@ -26,11 +26,19 @@ export async function POST(req: Request) {
 
     const { image, mimeType, saveToVault, patientName } = body;
 
-    // 1. Run AI Vision Extraction
-    let result = await parsePrescriptionWithAi(image, mimeType || 'image/jpeg');
+    // 1. Run AI Vision Extraction (strictly real extraction, never save fake fallback data)
+    const result = await parsePrescriptionWithAi(image, mimeType || 'image/jpeg');
 
-    if (!result || !result.success) {
-      result = getFallbackPrescription();
+    if (!result || !result.success || result.medicines.length === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            result?.error ||
+            'প্রেসক্রিপশনটি স্পষ্টভাবে রিড করা যায়নি। অনুগ্রহ করে পরিষ্কার ও সরাসরি আলোতে তোলা ছবি দিন।',
+        },
+        { status: 422 }
+      );
     }
 
     // 2. Optionally save to database if requested

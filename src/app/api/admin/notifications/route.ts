@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
+import { isWebPushConfigured, sendWebPushNotification } from '@/lib/webPush';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -119,6 +120,24 @@ export async function POST(request: Request) {
 
     revalidatePath('/notifications');
     revalidatePath('/');
+
+    if (isWebPushConfigured() && (audience === 'ALL' || audience === 'PATIENTS')) {
+      const subs = await db.pushSubscription.findMany({ take: 500 }).catch(() => []);
+      for (const sub of subs) {
+        const pushRes = await sendWebPushNotification(
+          { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
+          {
+            title: notification.title,
+            body: notification.summary,
+            url: notification.link || '/notifications',
+            tag: `admin-notif-${notification.id}`,
+          }
+        );
+        if (pushRes.expired) {
+          await db.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+        }
+      }
+    }
 
     return NextResponse.json({
       success: true,

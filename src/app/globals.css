@@ -31,6 +31,37 @@
 
 html, body {
   overscroll-behavior-y: none;
+  scroll-behavior: smooth;
+}
+
+/* Global Silky-Smooth Button, Tab & Dropdown Interactions */
+:where(button, [role="button"], select) {
+  transition-property: transform, scale, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, [role="button"]):active:not(:disabled) {
+  scale: 0.975;
+}
+
+@keyframes dropdownPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-fadeIn,
+.animate-dropdown-in {
+  animation: dropdownPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-origin: top center;
+  will-change: transform, opacity;
 }
 
 body {
@@ -395,15 +426,17 @@ h1, h2, h3, h4, h5, h6 {
 @keyframes pageEnterSmooth {
   0% {
     opacity: 0;
+    transform: translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-page-enter {
-  animation: pageEnterSmooth 0.2s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-  will-change: opacity;
+  animation: pageEnterSmooth 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
 }
 
 @keyframes topProgressGlow {

@@ -163,7 +163,7 @@ export default function CustomLocationSelector({
 
         {/* Division Custom Dropdown Popover */}
         {isDivisionOpen && (
-          <div className={`absolute top-full left-0 right-0 mt-2 z-[999] rounded-2xl shadow-2xl border p-2 space-y-1 animate-fadeIn max-h-72 overflow-y-auto scrollbar-thin ${
+          <div className={`absolute top-full left-0 right-0 mt-2 z-[999] rounded-2xl shadow-2xl border p-2 space-y-1 animate-dropdown-in max-h-72 overflow-y-auto scrollbar-thin ${
             isDark
               ? 'bg-[#121826] border-white/20 text-white shadow-black/90'
               : 'bg-white border-slate-200 text-slate-900 shadow-xl'
@@ -258,7 +258,7 @@ export default function CustomLocationSelector({
 
         {/* District Custom Dropdown Popover with Search */}
         {isDistrictOpen && (
-          <div className={`absolute top-full left-0 right-0 mt-2 z-[999] rounded-2xl shadow-2xl border p-2 space-y-2 animate-fadeIn max-h-72 flex flex-col ${
+          <div className={`absolute top-full left-0 right-0 mt-2 z-[999] rounded-2xl shadow-2xl border p-2 space-y-2 animate-dropdown-in max-h-72 flex flex-col ${
             isDark
               ? 'bg-[#121826] border-white/20 text-white shadow-black/90'
               : 'bg-white border-slate-200 text-slate-900 shadow-xl'

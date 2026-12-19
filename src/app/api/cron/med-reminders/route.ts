@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { sendWebPushNotification } from '@/lib/webPush';
 import { normalizePhoneForNotification, toBanglaDigits } from '@/lib/notifications';
+import { getScheduleDayProgress } from '@/lib/medScheduleUtils';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -51,8 +52,15 @@ export async function GET(request: Request) {
 
     let dispatchedCount = 0;
     let pushSentCount = 0;
+    const expiredIds: string[] = [];
 
     for (const schedule of activeSchedules) {
+      const progress = getScheduleDayProgress(schedule.startDate, schedule.durationDays, dateStr);
+      if (progress.isExpired) {
+        expiredIds.push(schedule.id);
+        continue;
+      }
+
       let times: string[] = [];
       try {
         const parsed = JSON.parse(schedule.scheduledTimesJson);
@@ -170,6 +178,15 @@ export async function GET(request: Request) {
           }
         }
       }
+    }
+
+    if (expiredIds.length > 0) {
+      await db.medicineReminderSchedule
+        .updateMany({
+          where: { id: { in: expiredIds } },
+          data: { isActive: false },
+        })
+        .catch(() => null);
     }
 
     return NextResponse.json({

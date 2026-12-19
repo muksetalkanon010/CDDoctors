@@ -72,6 +72,7 @@ export default function SimpleMedicineSchedulePage() {
   const [quickSlotNoon, setQuickSlotNoon] = useState(false);
   const [quickSlotNight, setQuickSlotNight] = useState(true);
   const [quickTiming, setQuickTiming] = useState<'AFTER_MEAL' | 'BEFORE_MEAL'>('AFTER_MEAL');
+  const [quickDurationDays, setQuickDurationDays] = useState<number>(7);
   const [savingQuickMed, setSavingQuickMed] = useState(false);
 
   // Reminder & Push Notification States
@@ -379,7 +380,8 @@ export default function SimpleMedicineSchedulePage() {
           dosage: `${quickSlotMorning ? '১' : '০'}+${quickSlotNoon ? '১' : '০'}+${quickSlotNight ? '১' : '০'}`,
           timing: quickTiming,
           scheduledTimes: times,
-          durationDays: 14,
+          durationDays: Math.max(1, quickDurationDays || 7),
+          startDate: todayStr,
         }),
       });
 
@@ -387,6 +389,7 @@ export default function SimpleMedicineSchedulePage() {
       if (data.success) {
         closeAddModal();
         setQuickName('');
+        setQuickDurationDays(7);
         fetchSchedules();
       }
     } catch (err) {
@@ -814,7 +817,7 @@ export default function SimpleMedicineSchedulePage() {
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-black text-slate-900">ডিজিタル হেলথ লকার</h4>
+              <h4 className="text-sm font-black text-slate-900">ডিজিটাল হেলথ লকার</h4>
               <p className="text-xs text-slate-500 font-medium">প্রেসক্রিপশন ও টেস্ট রিপোর্ট সংরক্ষিত রাখুন</p>
             </div>
           </div>
@@ -960,6 +963,46 @@ export default function SimpleMedicineSchedulePage() {
                   >
                     খাবারের আগে
                   </button>
+                </div>
+              </div>
+
+              {/* Duration Days (৭, ১০, ১৫, ৩০ দিন বা কাস্টম) */}
+              <div className="space-y-1.5 pt-1">
+                <label className="text-xs font-black text-slate-700 block">
+                  কত দিন খাবেন? (মেয়াদ শেষে অটো বন্ধ হবে)
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    { label: '৭ দিন', days: 7 },
+                    { label: '১০ দিন', days: 10 },
+                    { label: '১৫ দিন', days: 15 },
+                    { label: '১ মাস', days: 30 },
+                  ].map((opt) => (
+                    <button
+                      key={opt.days}
+                      type="button"
+                      onClick={() => setQuickDurationDays(opt.days)}
+                      className={`py-2.5 rounded-2xl text-xs font-black transition-all cursor-pointer select-none active:scale-95 text-center ${
+                        quickDurationDays === opt.days
+                          ? 'bg-sky-600 text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="text-[11px] font-bold text-slate-500 shrink-0">অন্য কোনো দিন:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={quickDurationDays}
+                    onChange={(e) => setQuickDurationDays(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    className="w-20 bg-slate-50 border border-slate-200 focus:border-sky-500 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 text-center"
+                  />
+                  <span className="text-[11px] font-bold text-slate-500">দিন</span>
                 </div>
               </div>
 
