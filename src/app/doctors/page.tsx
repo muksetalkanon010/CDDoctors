@@ -57,7 +57,7 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
         consultationFee: true,
         chamberRoom: true,
         phone: true,
-        photoUrl: true,
+        createdAt: true,
         isTelemedicineAvailable: true,
         telemedicineFee: true,
         status: true,
@@ -112,7 +112,13 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
       orderBy: { experienceYears: 'desc' },
     });
 
-    doctors = dbDoctors || [];
+    doctors = (dbDoctors || []).map((d: any) => {
+      const v = d.createdAt ? new Date(d.createdAt).getTime() : 1;
+      return {
+        ...d,
+        photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(d.id)}&v=${v}`,
+      };
+    });
   } catch (err) {
     console.error('Error fetching doctors:', err);
     doctors = FALLBACK_DOCTORS;

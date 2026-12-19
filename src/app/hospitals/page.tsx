@@ -51,8 +51,7 @@ export default async function HospitalsPage({ searchParams }: PageProps) {
         address: true,
         phone: true,
         emergencyPhone: true,
-        logoUrl: true,
-        coverUrl: true,
+        updatedAt: true,
         isFeatured: true,
         status: true,
         districtId: true,
@@ -77,7 +76,14 @@ export default async function HospitalsPage({ searchParams }: PageProps) {
       orderBy: [{ isFeatured: 'desc' }, { name: 'asc' }],
     });
 
-    hospitals = dbHospitals || [];
+    hospitals = (dbHospitals || []).map((h: any) => {
+      const v = h.updatedAt ? new Date(h.updatedAt).getTime() : 1;
+      return {
+        ...h,
+        logoUrl: `/api/media/image?type=hospital-logo&id=${encodeURIComponent(h.id)}&v=${v}`,
+        coverUrl: `/api/media/image?type=hospital-cover&id=${encodeURIComponent(h.id)}&v=${v}`,
+      };
+    });
   } catch (err) {
     console.error('Error fetching hospitals on Vercel, using fallback:', err);
     hospitals = FALLBACK_HOSPITALS;

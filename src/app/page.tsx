@@ -42,8 +42,7 @@ export default async function HomePage() {
           address: true,
           phone: true,
           emergencyPhone: true,
-          logoUrl: true,
-          coverUrl: true,
+          updatedAt: true,
           isFeatured: true,
           status: true,
           districtId: true,
@@ -76,7 +75,7 @@ export default async function HomePage() {
           consultationFee: true,
           chamberRoom: true,
           phone: true,
-          photoUrl: true,
+          createdAt: true,
           isTelemedicineAvailable: true,
           telemedicineFee: true,
           status: true,
@@ -119,8 +118,21 @@ export default async function HomePage() {
       db.bloodDonor.count({ where: { status: 'approved' } }),
     ]);
 
-    registeredHospitals = hospitals || [];
-    registeredDoctors = doctors || [];
+    registeredHospitals = (hospitals || []).map((h: any) => {
+      const v = h.updatedAt ? new Date(h.updatedAt).getTime() : 1;
+      return {
+        ...h,
+        logoUrl: `/api/media/image?type=hospital-logo&id=${encodeURIComponent(h.id)}&v=${v}`,
+        coverUrl: `/api/media/image?type=hospital-cover&id=${encodeURIComponent(h.id)}&v=${v}`,
+      };
+    });
+    registeredDoctors = (doctors || []).map((d: any) => {
+      const v = d.createdAt ? new Date(d.createdAt).getTime() : 1;
+      return {
+        ...d,
+        photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(d.id)}&v=${v}`,
+      };
+    });
     doctorCount = dCount;
     bloodDonorCount = bCount;
   } catch (err) {
