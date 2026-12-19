@@ -47,6 +47,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       departmentId,
       status,
       availableDays, // Array of numbers e.g. [6, 0, 1, 2, 3, 4]
+      scheduleSlots, // Array of { days: number[], startTime: string, endTime: string }
     } = body;
 
     // Verify doctor exists before updating
@@ -108,21 +109,60 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       data: updateData,
     });
 
-    // Update schedules if availableDays is provided
-    if (Array.isArray(availableDays) && availableDays.length > 0) {
-      await db.doctorSchedule.deleteMany({ where: { doctorId: params.id } });
-      for (const day of availableDays) {
-        await db.doctorSchedule.create({
-          data: {
+    // Update schedules if scheduleSlots or availableDays is provided
+    if (Array.isArray(scheduleSlots) && scheduleSlots.length > 0) {
+      const scheduleRows: {
+        doctorId: string;
+        hospitalId?: string;
+        roomNumber: string;
+        consultationFee: number;
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+        slotDurationMinutes: number;
+        maxPatients: number;
+      }[] = [];
+
+      for (const slot of scheduleSlots) {
+        const slotDays = Array.isArray(slot?.days) ? slot.days : [];
+        const start = typeof slot?.startTime === 'string' && slot.startTime ? slot.startTime : '17:00';
+        const end = typeof slot?.endTime === 'string' && slot.endTime ? slot.endTime : '20:00';
+        for (const d of slotDays) {
+          scheduleRows.push({
             doctorId: params.id,
-            dayOfWeek: day,
-            startTime: '17:00',
-            endTime: '20:00',
+            hospitalId: doctor.hospitalId || existingDoctor.hospitalId || undefined,
+            roomNumber: chamberRoom || existingDoctor.chamberRoom || 'Room 101',
+            consultationFee:
+              consultationFee !== undefined ? Number(consultationFee) : existingDoctor.consultationFee,
+            dayOfWeek: Number(d),
+            startTime: start,
+            endTime: end,
             slotDurationMinutes: 20,
             maxPatients: 15,
-          },
-        });
+          });
+        }
       }
+
+      if (scheduleRows.length > 0) {
+        await db.doctorSchedule.deleteMany({ where: { doctorId: params.id } });
+        await db.doctorSchedule.createMany({ data: scheduleRows });
+      }
+    } else if (Array.isArray(availableDays) && availableDays.length > 0) {
+      await db.doctorSchedule.deleteMany({ where: { doctorId: params.id } });
+      await db.doctorSchedule.createMany({
+        data: availableDays.map((day: number) => ({
+          doctorId: params.id,
+          hospitalId: doctor.hospitalId || existingDoctor.hospitalId || undefined,
+          roomNumber: chamberRoom || existingDoctor.chamberRoom || 'Room 101',
+          consultationFee:
+            consultationFee !== undefined ? Number(consultationFee) : existingDoctor.consultationFee,
+          dayOfWeek: Number(day),
+          startTime: '17:00',
+          endTime: '20:00',
+          slotDurationMinutes: 20,
+          maxPatients: 15,
+        })),
+      });
     }
 
     try {
