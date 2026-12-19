@@ -592,9 +592,17 @@ function DoctorDashboardContent() {
     return matchesSearch && matchesStatus;
   });
 
+  const pendingRequestsCount = (doctor.schedules || []).filter((s: any) => s.approvalStatus === 'PENDING').length;
+
   const navMenuItems = [
     { id: 'appointments', label: 'রোগী ও সিরিয়াল তালিকা', icon: Users, badge: doctor.appointments?.length || 0 },
-    { id: 'chambers', label: 'চেম্বার ও শিডিউল', icon: Building2, badge: doctor.schedules?.length || null },
+    { 
+      id: 'chambers', 
+      label: 'চেম্বার ও শিডিউল', 
+      icon: Building2, 
+      badge: pendingRequestsCount > 0 ? `${pendingRequestsCount} টি নতুন রিকোয়েস্ট` : (doctor.schedules?.length || null),
+      isAlert: pendingRequestsCount > 0,
+    },
     { id: 'telemedicine', label: 'ভিডিও কনসালটেশন', icon: Video, badge: isTelemedicineOnline ? 'অনলাইন' : 'বন্ধ' },
     { id: 'wallet', label: 'আয় ও ওয়ালেট ব্যালেন্স', icon: Wallet, badge: `৳ ${doctor.walletBalance?.toLocaleString()}` },
     { id: 'packages', label: 'মেম্বারশিপ প্ল্যান', icon: ShieldCheck, badge: isVerified ? 'ভেরিফাইড' : 'আপগ্রেড' },
@@ -685,7 +693,9 @@ function DoctorDashboardContent() {
 
                 {item.badge !== null && (
                   <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                    isActive ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500'
+                    (item as any).isAlert
+                      ? 'bg-amber-100 text-amber-900 border border-amber-300 animate-pulse font-black'
+                      : isActive ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500'
                   }`}>
                     {item.badge}
                   </span>
@@ -941,6 +951,30 @@ function DoctorDashboardContent() {
         {/* ========================================================================= */}
         <main className="p-3.5 sm:p-5 lg:p-7 max-w-6xl w-full mx-auto space-y-5 pb-28 lg:pb-10">
           
+          {/* 🔔 Pending Hospital Chamber Request Alert Banner */}
+          {pendingRequestsCount > 0 && activeTab !== 'chambers' && (
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-200/90 text-amber-900 flex items-center justify-between gap-3 shadow-2xs animate-fadeIn">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-5 h-5 text-amber-600 shrink-0" />
+                <div>
+                  <p className="text-xs sm:text-sm font-bold">
+                    আপনার কাছে {pendingRequestsCount}টি হাসপাতালের নতুন চেম্বার রিকোয়েস্ট এসেছে!
+                  </p>
+                  <p className="text-[11px] text-amber-700">
+                    হাসপাতালে রোগী দেখার জন্য রিকোয়েস্টটি পর্যালোচনা ও অনুমোদন করুন।
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('chambers')}
+                className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs shrink-0 shadow-xs cursor-pointer transition active:scale-95"
+              >
+                রিকোয়েস্ট দেখুন
+              </button>
+            </div>
+          )}
+          
           {/* Executive Overview KPIs & Quick Action Bar */}
           <DoctorDashboardOverview
             doctor={doctor}
@@ -990,6 +1024,7 @@ function DoctorDashboardContent() {
               approvalStatus: string;
               rejectionReason: string | null;
               roomNumber: string | null;
+              scheduleIds: string[];
               shifts: Array<{
                 startTime: string;
                 endTime: string;
@@ -1012,8 +1047,13 @@ function DoctorDashboardContent() {
                     approvalStatus: sch.approvalStatus || 'APPROVED',
                     rejectionReason: sch.rejectionReason || null,
                     roomNumber: sch.roomNumber || null,
+                    scheduleIds: sch.id ? [sch.id] : [],
                     shifts: [],
                   };
+                }
+
+                if (sch.id && !groupedChambers[name].scheduleIds.includes(sch.id)) {
+                  groupedChambers[name].scheduleIds.push(sch.id);
                 }
 
                 let shift = groupedChambers[name].shifts.find(
@@ -1117,11 +1157,63 @@ function DoctorDashboardContent() {
 
                         <div className="pt-2 border-t border-slate-100">
                           {chamber.approvalStatus === 'PENDING' ? (
-                            <div className="w-full p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-center gap-2">
-                              <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                              <div>
-                                <p className="font-bold">হাসপাতালের অনুমোদনের অপেক্ষায় (Pending)</p>
-                                <p className="text-[10px] text-amber-700">হাসপাতাল অনুমোদন করলে পাবলিক প্রোফাইল ও সিরিয়াল বুকিং সক্রিয় হবে।</p>
+                            <div className="w-full p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-2">
+                                <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                <div>
+                                  <p className="font-bold">হাসপাতালের চেম্বার রিকোয়েস্ট (Pending)</p>
+                                  <p className="text-[10px] text-amber-700">অনুমোদন করলে চেম্বারটি আপনার প্রোফাইল ও হাসপাতালের তালিকায় যুক্ত হবে।</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      const res = await fetch('/api/hospital/affiliations', {
+                                        method: 'PATCH',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ scheduleIds: chamber.scheduleIds, action: 'APPROVE' }),
+                                      });
+                                      const d = await res.json();
+                                      if (d.success) {
+                                        showToast('success', d.message || 'চেম্বার রিকোয়েস্ট সফলভাবে অনুমোদিত হয়েছে!');
+                                      } else {
+                                        showToast('error', d.error || 'অনুমোদন করতে সমস্যা হয়েছে।');
+                                      }
+                                      fetchDoctorData();
+                                    } catch (err: any) {
+                                      showToast('error', 'নেটওয়ার্ক সংযোগ ত্রুটি।');
+                                    }
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] shadow-xs cursor-pointer transition active:scale-95"
+                                >
+                                  অনুমোদন করুন
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      const res = await fetch('/api/hospital/affiliations', {
+                                        method: 'PATCH',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ scheduleIds: chamber.scheduleIds, action: 'REJECT' }),
+                                      });
+                                      const d = await res.json();
+                                      if (d.success) {
+                                        showToast('success', d.message || 'চেম্বার রিকোয়েস্ট বাতিল করা হয়েছে।');
+                                      } else {
+                                        showToast('error', d.error || 'বাতিল করতে সমস্যা হয়েছে।');
+                                      }
+                                      fetchDoctorData();
+                                    } catch (err: any) {
+                                      showToast('error', 'নেটওয়ার্ক সংযোগ ত্রুটি।');
+                                    }
+                                  }}
+                                  className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold text-[11px] cursor-pointer"
+                                >
+                                  বাতিল
+                                </button>
                               </div>
                             </div>
                           ) : chamber.approvalStatus === 'REJECTED' ? (

@@ -19,9 +19,13 @@ export const BD_DIVISIONS_MAP: Record<string, string[]> = {
 export const ALL_BD_DISTRICTS: string[] = Object.values(BD_DIVISIONS_MAP).flat();
 
 // Helper to find parent Division for any District (e.g. "চুয়াডাঙ্গা" -> "খুলনা")
-export function getDivisionByDistrict(districtName?: string | null): string {
+export function getDivisionByDistrict(districtName?: any): string {
   if (!districtName) return 'খুলনা';
-  const clean = districtName.trim();
+  const nameStr = typeof districtName === 'string'
+    ? districtName
+    : (districtName?.nameBn || districtName?.nameEn || districtName?.name || '');
+  if (!nameStr) return 'খুলনা';
+  const clean = nameStr.trim();
   for (const [division, districts] of Object.entries(BD_DIVISIONS_MAP)) {
     if (division === 'সকল বিভাগ') continue;
     if (districts.includes(clean)) {
@@ -32,9 +36,22 @@ export function getDivisionByDistrict(districtName?: string | null): string {
 }
 
 // Helper to format District with Division (e.g. "চুয়াডাঙ্গা, খুলনা")
-export function getDistrictWithDivision(districtName?: string | null): string {
+export function getDistrictWithDivision(districtName?: any): string {
   if (!districtName || districtName === 'সকল জেলা' || districtName === 'All') return 'বাংলাদেশ';
-  const clean = districtName.trim();
+
+  // If districtName is an object with division already populated
+  if (typeof districtName === 'object') {
+    if (districtName.division?.nameBn && districtName.nameBn) {
+      return `${districtName.nameBn.trim()}, ${districtName.division.nameBn.trim()}`;
+    }
+  }
+
+  const nameStr = typeof districtName === 'string'
+    ? districtName
+    : (districtName?.nameBn || districtName?.nameEn || districtName?.name || '');
+  if (!nameStr || nameStr === 'সকল জেলা' || nameStr === 'All') return 'বাংলাদেশ';
+
+  const clean = nameStr.trim();
   if (clean.includes(',')) return clean;
   for (const [division, districts] of Object.entries(BD_DIVISIONS_MAP)) {
     if (division === 'সকল বিভাগ') continue;

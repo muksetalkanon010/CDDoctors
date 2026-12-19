@@ -1,148 +1,213 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { dashboardCache, invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
 
 export const dynamic = 'force-dynamic';
+
+// In-Memory Fast Cache for Super-Fast Page Navigation
+let cachedHospitalsList: { data: any[]; timestamp: number } | null = null;
+const CACHE_TTL_MS = 25000; // 25s TTL
+const HOSPITALS_TTL_MS = 60000; // 60s TTL
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const hospitalIdParam = searchParams.get('hospitalId');
+    const now = Date.now();
+
+    // Fast Path 1: Instant cache hit if hospitalId is passed (< 1ms response)
+    if (hospitalIdParam && dashboardCache.has(hospitalIdParam)) {
+      const entry = dashboardCache.get(hospitalIdParam)!;
+      if (now - entry.timestamp < CACHE_TTL_MS) {
+        return NextResponse.json(entry.data, {
+          headers: { 'X-Cache': 'HIT', 'Cache-Control': 'public, s-maxage=25, stale-while-revalidate=50' },
+        });
+      }
+    }
+
     const session = await getSession().catch(() => null);
 
-    // 1. Fetch all hospitals for quick switching/picker
-    const allHospitals = await db.hospital.findMany({
-      where: { status: { in: ['ACTIVE', 'PENDING'] } },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        hospitalType: true,
-        address: true,
-        phone: true,
-        emergencyPhone: true,
-        email: true,
-        logoUrl: true,
-        coverUrl: true,
-        licenseNumber: true,
-        status: true,
-      },
-      orderBy: { name: 'asc' },
-    });
+    // Fast Path 2: All hospitals list cached in memory
+    let allHospitals: any[] = [];
+    if (cachedHospitalsList && now - cachedHospitalsList.timestamp < HOSPITALS_TTL_MS) {
+      allHospitals = cachedHospitalsList.data;
+    } else {
+      allHospitals = await db.hospital.findMany({
+        where: { status: { in: ['ACTIVE', 'PENDING'] } },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          hospitalType: true,
+          address: true,
+          phone: true,
+          emergencyPhone: true,
+          email: true,
+          logoUrl: true,
+          coverUrl: true,
+          licenseNumber: true,
+          status: true,
+        },
+        orderBy: { name: 'asc' },
+      });
+      cachedHospitalsList = { data: allHospitals, timestamp: now };
+    }
 
     if (allHospitals.length === 0) {
       return NextResponse.json({ success: false, error: 'কোনো হাসপাতাল ডাটাবেজে পাওয়া যায়নি।' }, { status: 404 });
     }
 
-    // Determine targeted hospital
+    // Determine targeted hospital ID
     let targetHospitalId = hospitalIdParam;
     if (!targetHospitalId && session?.hospitalId) {
       targetHospitalId = session.hospitalId;
     }
     if (!targetHospitalId) {
-      // Find Chuadanga Medical Center first, or first hospital
       const cmc = allHospitals.find((h) => h.slug.includes('chuadanga-medical-center') || h.name.includes('Chuadanga Medical Center'));
       targetHospitalId = cmc ? cmc.id : allHospitals[0].id;
     }
 
-    const hospital = await db.hospital.findUnique({
-      where: { id: targetHospitalId },
-      include: {
-        facilities: true,
-        departments: true,
-        testAvailabilities: {
-          include: { test: true },
-        },
-      },
-    });
-
-    if (!hospital) {
-      return NextResponse.json({ success: false, error: 'হাসপাতাল পাওয়া যায়নি।' }, { status: 404 });
+    if (!targetHospitalId) {
+      return NextResponse.json({ success: false, error: 'হাসপাতাল আইডি পাওয়া যায়নি।' }, { status: 400 });
     }
 
-    // 2. Fetch pending affiliation requests for this hospital
-    const pendingAffiliations = await db.doctorSchedule.findMany({
-      where: {
-        hospitalId: hospital.id,
-        approvalStatus: 'PENDING',
-      },
-      include: {
-        doctor: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            bmdcNumber: true,
-            degrees: true,
-            specialization: true,
-            photoUrl: true,
-            phone: true,
-            email: true,
-            experienceYears: true,
-            consultationFee: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    // Check cache for targetHospitalId
+    if (dashboardCache.has(targetHospitalId)) {
+      const entry = dashboardCache.get(targetHospitalId)!;
+      if (now - entry.timestamp < CACHE_TTL_MS) {
+        return NextResponse.json(entry.data, {
+          headers: { 'X-Cache': 'HIT', 'Cache-Control': 'public, s-maxage=25, stale-while-revalidate=50' },
+        });
+      }
+    }
 
-    // 3. Fetch approved doctors & schedules for this hospital
-    const approvedSchedules = await db.doctorSchedule.findMany({
-      where: {
-        hospitalId: hospital.id,
-        approvalStatus: 'APPROVED',
-      },
-      include: {
-        doctor: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            bmdcNumber: true,
-            degrees: true,
-            specialization: true,
-            photoUrl: true,
-            phone: true,
-            consultationFee: true,
-          },
-        },
-      },
-      orderBy: [{ roomNumber: 'asc' }, { dayOfWeek: 'asc' }],
-    });
-
-    // Also include direct hospital doctors if they don't have explicit schedules yet
-    const directDoctors = await db.doctor.findMany({
-      where: {
-        hospitalId: hospital.id,
-        status: 'ACTIVE',
-      },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        bmdcNumber: true,
-        degrees: true,
-        specialization: true,
-        photoUrl: true,
-        phone: true,
-        chamberRoom: true,
-        consultationFee: true,
-      },
-    });
-
-    // 4. Today's appointments count
     const todayStr = new Date().toISOString().split('T')[0];
-    const todayAppointmentsCount = await db.appointment.count({
-      where: {
-        hospitalId: hospital.id,
-        appointmentDate: todayStr,
-      },
-    }).catch(() => 0);
+
+    // PARALLEL EXECUTION: Execute all independent queries concurrently
+    const [
+      hospitalRaw,
+      allDiagnosticTests,
+      pendingAffiliations,
+      approvedSchedules,
+      directDoctors,
+      todayAppointmentsCount
+    ] = await Promise.all([
+      db.hospital.findUnique({
+        where: { id: targetHospitalId },
+        include: {
+          facilities: true,
+          departments: true,
+          district: {
+            include: { division: true },
+          },
+          testAvailabilities: {
+            include: { test: true },
+          },
+        },
+      }),
+      db.diagnosticTest.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, slug: true, category: true },
+        orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      }),
+      db.doctorSchedule.findMany({
+        where: {
+          hospitalId: targetHospitalId,
+          approvalStatus: 'PENDING',
+        },
+        include: {
+          doctor: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              bmdcNumber: true,
+              degrees: true,
+              specialization: true,
+              photoUrl: true,
+              phone: true,
+              email: true,
+              experienceYears: true,
+              consultationFee: true,
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.doctorSchedule.findMany({
+        where: {
+          hospitalId: targetHospitalId,
+          approvalStatus: 'APPROVED',
+        },
+        include: {
+          doctor: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              bmdcNumber: true,
+              degrees: true,
+              specialization: true,
+              photoUrl: true,
+              phone: true,
+              consultationFee: true,
+            },
+          },
+        },
+        orderBy: [{ roomNumber: 'asc' }, { dayOfWeek: 'asc' }],
+      }),
+      db.doctor.findMany({
+        where: {
+          hospitalId: targetHospitalId,
+          status: 'ACTIVE',
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          bmdcNumber: true,
+          degrees: true,
+          specialization: true,
+          photoUrl: true,
+          phone: true,
+          chamberRoom: true,
+          consultationFee: true,
+        },
+      }),
+      db.appointment.count({
+        where: {
+          hospitalId: targetHospitalId,
+          appointmentDate: todayStr,
+        },
+      }).catch(() => 0),
+    ]);
+
+    if (!hospitalRaw) {
+      return NextResponse.json({ success: false, error: 'হাসপাতাল পাওয়া যায়নি।' }, { status: 404 });
+    }
+    const hospital: any = hospitalRaw;
+
+    // Merge test availabilities cleanly
+    let mergedTestAvailabilities = [...(hospital.testAvailabilities || [])];
+    if (mergedTestAvailabilities.length === 0) {
+      for (const dt of allDiagnosticTests) {
+        mergedTestAvailabilities.push({
+          id: `virtual-${dt.id}`,
+          testId: dt.id,
+          hospitalId: hospital.id,
+          price: 500,
+          availabilityStatus: 'AVAILABLE',
+          lastVerifiedAt: null,
+          test: dt,
+        } as any);
+      }
+    }
+    mergedTestAvailabilities.sort((a, b) => (a.test?.name || '').localeCompare(b.test?.name || ''));
+    (hospital as any).testAvailabilities = mergedTestAvailabilities;
 
     // Group approved doctors uniquely
     const approvedDoctorsMap = new Map<string, any>();
-    
-    // Add direct doctors
     directDoctors.forEach((doc) => {
       approvedDoctorsMap.set(doc.id, {
         ...doc,
@@ -151,7 +216,6 @@ export async function GET(request: Request) {
       });
     });
 
-    // Merge approved schedules
     approvedSchedules.forEach((sch) => {
       if (sch.doctor) {
         if (!approvedDoctorsMap.has(sch.doctor.id)) {
@@ -170,7 +234,7 @@ export async function GET(request: Request) {
 
     const approvedDoctors = Array.from(approvedDoctorsMap.values());
 
-    return NextResponse.json({
+    const responsePayload = {
       success: true,
       hospital,
       hospitalsList: allHospitals,
@@ -183,6 +247,18 @@ export async function GET(request: Request) {
       pendingAffiliations,
       approvedDoctors,
       approvedSchedules,
+      allDiagnosticTests,
+    };
+
+    // Store in in-memory cache for instant subsequent calls
+    dashboardCache.set(targetHospitalId, { data: responsePayload, timestamp: now });
+    if (dashboardCache.size > 50) {
+      const oldestKey = dashboardCache.keys().next().value;
+      if (oldestKey) dashboardCache.delete(oldestKey);
+    }
+
+    return NextResponse.json(responsePayload, {
+      headers: { 'X-Cache': 'MISS', 'Cache-Control': 'public, s-maxage=25, stale-while-revalidate=50' },
     });
   } catch (error: any) {
     console.error('Hospital dashboard API error:', error);

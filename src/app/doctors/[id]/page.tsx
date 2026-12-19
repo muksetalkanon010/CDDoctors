@@ -70,7 +70,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: {
       title: `${doctor.name} (${deptName}) | CD Doctors বাংলাদেশ`,
       description: `${doctor.degrees} - চেম্বার শিডিউল, ভিজিট ফি ও সিরিয়াল বুকিং।`,
-      images: doctor.photoUrl ? [{ url: doctor.photoUrl }] : ['https://www.cddoctors.online/logo.png'],
+      images: [
+        {
+          url: doctor.posterUrl || doctor.photoUrl || 'https://www.cddoctors.online/logo.png',
+          alt: `${doctor.name} চেম্বার পোস্টার ও সময়সূচি`,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${doctor.name} (${deptName}) | CD Doctors বাংলাদেশ`,
+      description: `${doctor.degrees} - চেম্বার শিডিউল, ভিজিট ফি ও সিরিয়াল বুকিং।`,
+      images: [doctor.posterUrl || doctor.photoUrl || 'https://www.cddoctors.online/logo.png'],
     },
   };
 }
@@ -117,7 +128,7 @@ export default async function DoctorProfilePage({ params }: PageProps) {
     '@type': 'Physician',
     name: doctor.name,
     description: `${doctor.name} (${doctor.degrees}) - ${deptName}`,
-    image: doctor.photoUrl || 'https://www.cddoctors.online/logo.png',
+    image: doctor.posterUrl || doctor.photoUrl || 'https://www.cddoctors.online/logo.png',
     medicalSpecialty: deptName,
     telephone: doctor.phone || doctor.hospital?.phone || undefined,
     priceRange: doctor.consultationFee ? `৳${doctor.consultationFee}` : undefined,

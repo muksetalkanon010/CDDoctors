@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MapPin, Building2 } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
 interface HospitalItem {
   id: string;
@@ -262,12 +262,7 @@ export default function HomeHospitalCarousel({ hospitals }: HomeHospitalCarousel
                   </div>
 
                   {/* Dark Theme Details Box (Name & Location Only, No Buttons) */}
-                  <div className="p-4 pt-2.5 pb-4 space-y-1.5 bg-slate-950 text-white">
-                    <div className="flex items-center gap-1.5 text-sky-400 text-xs font-black">
-                      <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      <span className="truncate">{hospital.hospitalType || 'হাসপাতাল ও ডায়াগনস্টিক'}</span>
-                    </div>
-
+                  <div className="p-4 pt-3 pb-4 space-y-1.5 bg-slate-950 text-white">
                     <h3 className="font-black text-base sm:text-lg text-white leading-snug group-hover:text-sky-300 transition-colors line-clamp-1">
                       {hospital.name}
                     </h3>
@@ -322,12 +317,7 @@ export default function HomeHospitalCarousel({ hospitals }: HomeHospitalCarousel
             </div>
 
             {/* Info Content */}
-            <div className="p-5 space-y-1.5 bg-slate-950 text-white">
-              <div className="flex items-center gap-1.5 text-sky-400 text-xs font-black">
-                <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span className="truncate">{hospital.hospitalType || 'হাসপাতাল ও ডায়াগনস্টিক'}</span>
-              </div>
-
+            <div className="p-5 pt-4 space-y-1.5 bg-slate-950 text-white">
               <h3 className="font-black text-lg text-white leading-snug group-hover:text-sky-300 transition-colors line-clamp-1">
                 {hospital.name}
               </h3>

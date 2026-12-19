@@ -81,7 +81,7 @@ export default async function DistrictsPage() {
               {division.districts?.map((dist: any) => (
                 <Link
                   key={dist.id}
-                  href={`/hospitals?district=${dist.slug}`}
+                  href={`/districts/${dist.slug || dist.nameEn.toLowerCase()}`}
                   className="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-medical-50 border border-slate-200/80 hover:border-medical-200 transition-all group"
                 >
                   <div>

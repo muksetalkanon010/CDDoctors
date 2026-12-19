@@ -29,54 +29,81 @@ export async function GET(request: Request) {
     const hospitalSlug = searchParams.get('hospitalSlug');
     const date = searchParams.get('date') || new Date().toISOString().split('T')[0];
 
-    // Get list of hospitals for switcher
-    const allHospitals = await db.hospital.findMany({
-      where: { status: 'ACTIVE' },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        address: true,
-        phone: true,
-        _count: { select: { doctors: true } },
-      },
-      orderBy: { name: 'asc' },
-    });
-
-    // Determine target hospital
+    // Determine target hospital with direct indexed query
     let hospital: any = null;
     if (hospitalIdParam) {
-      hospital = allHospitals.find((h) => h.id === hospitalIdParam);
+      hospital = await db.hospital.findUnique({
+        where: { id: hospitalIdParam },
+        select: { id: true, name: true, slug: true, address: true, phone: true },
+      });
     } else if (hospitalSlug) {
-      hospital = allHospitals.find((h) => h.slug === hospitalSlug);
+      hospital = await db.hospital.findUnique({
+        where: { slug: hospitalSlug },
+        select: { id: true, name: true, slug: true, address: true, phone: true },
+      });
     }
-    if (!hospital && allHospitals.length > 0) {
-      hospital = allHospitals[0];
+
+    // Fallback if not found or no param provided
+    if (!hospital) {
+      hospital = await db.hospital.findFirst({
+        where: {
+          status: 'ACTIVE',
+          OR: [
+            { slug: { contains: 'chuadanga-medical-center' } },
+            { name: { contains: 'Chuadanga Medical Center' } },
+          ],
+        },
+        select: { id: true, name: true, slug: true, address: true, phone: true },
+      });
+      if (!hospital) {
+        hospital = await db.hospital.findFirst({
+          where: { status: 'ACTIVE' },
+          select: { id: true, name: true, slug: true, address: true, phone: true },
+        });
+      }
     }
 
     if (!hospital) {
       return NextResponse.json({ success: false, error: 'কোনো সক্রিয় হাসপাতাল পাওয়া যায়নি।' }, { status: 404 });
     }
 
-    // Fetch all active doctors for this hospital
-    const doctors = await db.doctor.findMany({
-      where: {
-        hospitalId: hospital.id,
-        status: 'ACTIVE',
-      },
-      include: {
-        department: { select: { id: true, nameBn: true, nameEn: true } },
-        schedules: true,
+    // Lightweight list for hospital switcher dropdown (without heavy aggregations)
+    const allHospitals = await db.hospital.findMany({
+      where: { status: 'ACTIVE' },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
       },
       orderBy: { name: 'asc' },
     });
 
-    // Fetch all appointments for these doctors on the selected date
+    // Fetch all active doctors for this hospital (direct and approved affiliations)
+    const doctors = await db.doctor.findMany({
+      where: {
+        OR: [
+          { hospitalId: hospital.id },
+          { schedules: { some: { hospitalId: hospital.id, approvalStatus: 'APPROVED' } } },
+        ],
+        status: 'ACTIVE',
+      },
+      include: {
+        department: { select: { id: true, nameBn: true, nameEn: true } },
+        schedules: { where: { hospitalId: hospital.id } },
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    // Fetch all appointments for these doctors on the selected date for THIS hospital
     const doctorIds = doctors.map((d) => d.id);
     const appointments = await db.appointment.findMany({
       where: {
         doctorId: { in: doctorIds },
         appointmentDate: date,
+        OR: [
+          { hospitalId: hospital.id },
+          { hospitalId: null }
+        ],
       },
       orderBy: { serialNumber: 'asc' },
     });
@@ -105,6 +132,11 @@ export async function GET(request: Request) {
       const skipped = docAppts.filter((a) => a.queueStatus === 'SKIPPED').length;
       const cancelled = docAppts.filter((a) => a.queueStatus === 'CANCELLED').length;
 
+      // Dynamically resolve room number and fee for this specific hospital
+      const hospitalSchedule = (doc.schedules || []).find((s: any) => s.hospitalId === hospital.id) || (doc.schedules || [])[0];
+      const chamberRoom = hospitalSchedule?.roomNumber || doc.chamberRoom || '';
+      const consultationFee = hospitalSchedule?.consultationFee ?? doc.consultationFee ?? 500;
+
       // Currently active serial: either currently in consultation or currently calling
       const activeAppt = inConsultation[0] || calling[0] || null;
       const runningSerial = activeAppt ? activeAppt.serialNumber : null;
@@ -114,15 +146,15 @@ export async function GET(request: Request) {
       callingToday += calling.length;
       inConsultationToday += inConsultation.length;
       completedToday += completed;
-      totalRevenueToday += completed * (doc.consultationFee || 0);
+      totalRevenueToday += completed * consultationFee;
 
       return {
         id: doc.id,
         name: doc.name,
         specialization: doc.specialization,
         degrees: doc.degrees,
-        chamberRoom: doc.chamberRoom,
-        consultationFee: doc.consultationFee,
+        chamberRoom,
+        consultationFee,
         phone: doc.phone,
         photoUrl: doc.photoUrl,
         department: doc.department,
@@ -204,14 +236,41 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'ডাক্তার খুঁজে পাওয়া যায়নি।' }, { status: 404 });
     }
 
+    const targetHospitalId = hospitalId || doctor.hospitalId;
+    let targetHospital: any = null;
+    if (targetHospitalId) {
+      targetHospital = await db.hospital.findUnique({
+        where: { id: targetHospitalId },
+        select: { id: true, name: true, address: true, phone: true },
+      });
+    }
+
     const dateObj = new Date(date);
     const dayOfWeek = dateObj.getDay();
-    const schedule = doctor.schedules.find((s) => s.dayOfWeek === dayOfWeek) || doctor.schedules[0];
+    // Prioritize schedule matching this hospital and day of week
+    const schedule = doctor.schedules.find((s) => s.hospitalId === targetHospitalId && s.dayOfWeek === dayOfWeek) 
+      || doctor.schedules.find((s) => s.hospitalId === targetHospitalId)
+      || doctor.schedules.find((s) => s.dayOfWeek === dayOfWeek)
+      || doctor.schedules[0];
+
+    const resolvedRoom = schedule?.roomNumber || doctor.chamberRoom || '';
+    const resolvedFee = schedule?.consultationFee ?? doctor.consultationFee ?? 500;
+    const resolvedHospitalName = targetHospital?.name || doctor.hospital?.name || doctor.chamberAddress || 'হাসপাতাল চেম্বার';
+    const resolvedHospitalAddress = targetHospital?.address || doctor.hospital?.address || '';
 
     // Atomically generate serial number and create appointment
     const newAppointment = await db.$transaction(async (tx) => {
       const lastAppt = await tx.appointment.findFirst({
-        where: { doctorId, appointmentDate: date },
+        where: { 
+          doctorId, 
+          appointmentDate: date,
+          ...(targetHospitalId ? {
+            OR: [
+              { hospitalId: targetHospitalId },
+              { hospitalId: null }
+            ]
+          } : {})
+        },
         orderBy: { serialNumber: 'desc' },
         select: { serialNumber: true },
       });
@@ -240,7 +299,7 @@ export async function POST(request: Request) {
           appointmentCode,
           serialNumber: nextSerial,
           doctorId,
-          hospitalId: doctor.hospitalId || hospitalId,
+          hospitalId: targetHospitalId,
           patientName: patientName.trim(),
           patientPhone: patientPhone.trim(),
           patientAge: Number(patientAge) || 28,
@@ -249,7 +308,7 @@ export async function POST(request: Request) {
           appointmentDate: date,
           timeSlot: calculatedTimeSlot,
           estimatedTime: estimatedTimeStr,
-          chamberName: doctor.hospital?.name || doctor.chamberAddress || 'হাসপাতাল চেম্বার',
+          chamberName: resolvedHospitalName,
           scheduleId: schedule?.id || null,
           isWalkIn,
           status: 'CONFIRMED',
@@ -270,10 +329,10 @@ export async function POST(request: Request) {
         name: doctor.name,
         specialization: doctor.specialization,
         degrees: doctor.degrees,
-        chamberRoom: doctor.chamberRoom,
-        consultationFee: doctor.consultationFee,
-        hospitalName: doctor.hospital?.name,
-        hospitalAddress: doctor.hospital?.address,
+        chamberRoom: resolvedRoom,
+        consultationFee: resolvedFee,
+        hospitalName: resolvedHospitalName,
+        hospitalAddress: resolvedHospitalAddress,
       },
     });
   } catch (error: any) {

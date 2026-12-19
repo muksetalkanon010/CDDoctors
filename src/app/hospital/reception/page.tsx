@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import PosThermalTokenModal from '@/components/PosThermalTokenModal';
+import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
 import { 
   Building2, 
   Users, 
@@ -20,7 +21,7 @@ import {
   Calendar, 
   Filter, 
   ChevronDown, 
-  FileSpreadsheet, 
+  ChevronLeft,
   RefreshCw, 
   AlertCircle, 
   Sparkles, 
@@ -30,23 +31,17 @@ import {
   Receipt, 
   UserCheck, 
   Stethoscope, 
-  Flame, 
-  SlidersHorizontal,
   DollarSign,
-  ChevronRight
+  Menu,
+  ZoomIn,
+  Bell
 } from 'lucide-react';
 
-function toBanglaDigits(str: string | number | null | undefined): string {
-  if (!str && str !== 0) return '';
-  return str.toString().replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[parseInt(d, 10)]);
-}
-
-function formatSerialBangla(serial: number | string | null | undefined): string {
-  if (!serial && serial !== 0) return '০১';
+function formatSerial(serial: number | string | null | undefined): string {
+  if (!serial && serial !== 0) return '01';
   const num = parseInt(serial.toString().replace(/[^0-9]/g, ''), 10);
-  if (isNaN(num)) return toBanglaDigits(serial);
-  const padded = num < 10 ? `0${num}` : `${num}`;
-  return toBanglaDigits(padded);
+  if (isNaN(num)) return String(serial);
+  return num < 10 ? `0${num}` : `${num}`;
 }
 
 // Clean Web Audio Calling Chime
@@ -113,6 +108,10 @@ function HospitalReceptionContent() {
   const [selectedDoctorFilter, setSelectedDoctorFilter] = useState<string>(initialDoctorId || 'ALL');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+
+  // Lightbox Modal
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
 
   // Rapid Walk-in Booking Modal State
   const [showBookingModal, setShowBookingModal] = useState(false);
@@ -136,12 +135,40 @@ function HospitalReceptionContent() {
   const [dailyReportData, setDailyReportData] = useState<any>(null);
   const [reportLoading, setReportLoading] = useState(false);
 
-  // 1. Fetch Queue & Doctor Data
-  const fetchQueue = useCallback(async (isManual = false) => {
+  const doctorsCountRef = useRef(0);
+  doctorsCountRef.current = doctors.length;
+
+  // Cache key helper for instant zero-lag rendering
+  const getCacheKey = (hId?: string, dt?: string) =>
+    `cddoctors_reception_${hId || initialId || 'default'}_${dt || selectedDate}`;
+
+  // Instant SWR cache initialization on mount
+  useEffect(() => {
+    try {
+      const key = getCacheKey(selectedHospitalId, selectedDate);
+      const cached = sessionStorage.getItem(key);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed.doctors && parsed.doctors.length > 0) {
+          setCurrentHospital(parsed.hospital);
+          setHospitalsList(parsed.hospitalsList || []);
+          setDoctors(parsed.doctors);
+          setOverallStats(parsed.overallStats || {});
+          setLoading(false);
+        }
+      }
+    } catch {}
+  }, []);
+
+  // Fetch Queue & Doctor Data (with SWR Background Sync)
+  const fetchQueue = useCallback(async (isManual = false, silent = false) => {
     if (isManual) setRefreshing(true);
+    else if (!silent && doctorsCountRef.current === 0) setLoading(true);
+
     try {
       let url = `/api/hospital/reception/queue?date=${selectedDate}`;
-      if (selectedHospitalId) url += `&hospitalId=${selectedHospitalId}`;
+      const targetId = selectedHospitalId || initialId;
+      if (targetId) url += `&hospitalId=${targetId}`;
       else if (selectedHospitalSlug) url += `&hospitalSlug=${selectedHospitalSlug}`;
 
       const res = await fetch(url);
@@ -154,6 +181,20 @@ function HospitalReceptionContent() {
         if (!selectedHospitalId && data.hospital?.id) {
           setSelectedHospitalId(data.hospital.id);
         }
+
+        // Cache for instant next load
+        try {
+          const key = getCacheKey(targetId || data.hospital?.id, selectedDate);
+          sessionStorage.setItem(
+            key,
+            JSON.stringify({
+              hospital: data.hospital,
+              hospitalsList: data.hospitalsList,
+              doctors: data.doctors,
+              overallStats: data.overallStats,
+            })
+          );
+        } catch {}
       }
     } catch (err) {
       console.error('Failed to load queue:', err);
@@ -161,13 +202,13 @@ function HospitalReceptionContent() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedDate, selectedHospitalId, selectedHospitalSlug]);
+  }, [selectedDate, selectedHospitalId, selectedHospitalSlug, initialId]);
 
   useEffect(() => {
-    fetchQueue();
-    // Auto-refresh every 12 seconds
+    // Initial fetch (silent if cache already loaded)
+    fetchQueue(false, doctorsCountRef.current > 0);
     const interval = setInterval(() => {
-      fetchQueue();
+      fetchQueue(false, true);
     }, 12000);
     return () => clearInterval(interval);
   }, [fetchQueue]);
@@ -198,7 +239,7 @@ function HospitalReceptionContent() {
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookingDoctorId || !bookingPatientName.trim() || !bookingPatientPhone.trim()) {
-      setBookingError('অনুগ্রহ করে ডাক্তার, রোগীর নাম ও মোবাইল নম্বর পূরণ করুন।');
+      setBookingError('Please fill in Doctor, Patient Name and Phone number.');
       return;
     }
 
@@ -223,13 +264,12 @@ function HospitalReceptionContent() {
 
       const data = await res.json();
       if (!data.success) {
-        throw new Error(data.error || 'বুকিং সম্পন্ন করা যায়নি।');
+        throw new Error(data.error || 'Failed to complete booking.');
       }
 
-      setBookingSuccess(data.message);
+      setBookingSuccess(data.message || 'Serial booked successfully!');
       if (soundEnabled) playCallingChime();
 
-      // Trigger Print Token Modal if enabled
       if (autoPrintToken && data.appointment && data.doctor) {
         setPrintToken({
           serialNumber: data.appointment.serialNumber,
@@ -242,6 +282,8 @@ function HospitalReceptionContent() {
           timeSlot: data.appointment.timeSlot,
           estimatedTime: data.appointment.estimatedTime,
           fee: data.doctor.consultationFee,
+          chamberRoom: data.doctor.chamberRoom,
+          chamberName: data.doctor.hospitalName || currentHospital?.name,
           createdAt: data.appointment.createdAt,
           isWalkIn: data.appointment.isWalkIn,
         });
@@ -256,16 +298,14 @@ function HospitalReceptionContent() {
         });
       }
 
-      // Refresh list
       fetchQueue();
 
-      // Reset form
       setTimeout(() => {
         setBookingPatientName('');
         setBookingPatientPhone('');
         setBookingSuccess('');
         setShowBookingModal(false);
-      }, 1500);
+      }, 1400);
     } catch (err: any) {
       setBookingError(err.message);
     } finally {
@@ -298,7 +338,7 @@ function HospitalReceptionContent() {
   const handleCallNextDoctor = async (doc: any) => {
     const nextWaiting = (doc.appointments || []).find((a: any) => a.queueStatus === 'WAITING');
     if (!nextWaiting) {
-      alert(`${doc.name}-এর কোনো অপেক্ষমাণ রোগী নেই।`);
+      alert(`No waiting patients for ${doc.name}.`);
       return;
     }
     handleUpdateStatus(nextWaiting.id, 'CALLING');
@@ -317,6 +357,8 @@ function HospitalReceptionContent() {
       timeSlot: appt.timeSlot,
       estimatedTime: appt.estimatedTime,
       fee: doc?.consultationFee,
+      chamberRoom: doc?.chamberRoom,
+      chamberName: currentHospital?.name,
       createdAt: appt.createdAt,
       isWalkIn: appt.isWalkIn,
     });
@@ -334,6 +376,7 @@ function HospitalReceptionContent() {
   // Fetch End-of-Day Report
   const handleOpenReport = async () => {
     if (!currentHospital?.id) return;
+    setShowOptionsMenu(false);
     setShowReportModal(true);
     setReportLoading(true);
     try {
@@ -365,291 +408,401 @@ function HospitalReceptionContent() {
       );
     });
 
+  const selectedDoctorObj = doctors.find((d) => d.id === selectedDoctorFilter);
+
   return (
-    <div className="min-h-screen bg-slate-50/70 text-slate-800 font-bengali pb-8 select-none">
+    <div className="min-h-screen bg-[#F4F5F7] pb-28 select-none">
       
-      {/* Top Header Bar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          
-          {/* Brand & Hospital Switcher */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-sky-600 text-white flex items-center justify-center font-black shadow-xs">
-              <Building2 className="w-5 h-5" />
+      {/* ========================================================================= */}
+      {/* 🌟 1. EXACT NATIVE BLUE HEADER BAR (Matching Doctor Page)                */}
+      {/* ========================================================================= */}
+      <div className="sticky top-0 z-50 select-none w-full bg-[#649DD3] rounded-b-[18px] sm:rounded-b-[20px] shadow-sm transition-colors duration-300">
+        <div className="max-w-7xl mx-auto pt-3 pb-3 px-4 sm:px-6">
+          <div className="flex items-center justify-between">
+            
+            {/* Back Button */}
+            <button
+              type="button"
+              onClick={() => router.push(selectedHospitalId ? `/hospital/dashboard?hospitalId=${selectedHospitalId}` : '/hospital/dashboard')}
+              className="w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white flex items-center justify-center backdrop-blur-md transition-all duration-200 active:scale-90 border border-white/25 cursor-pointer shrink-0 shadow-2xs"
+              aria-label="Go Back"
+              title="Back to Dashboard"
+            >
+              <ChevronLeft className="w-4 h-4 text-white" />
+            </button>
+
+            {/* Centered Page Title */}
+            <div className="text-center min-w-0 px-2 flex-1">
+              <h1 className="text-[17px] sm:text-[18.5px] font-bold text-white tracking-wide truncate">
+                OPD Reception Desk
+              </h1>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200">
-                  সেন্ট্রাল রিসেপশন ডেস্ক
-                </span>
-                <span className="text-[11px] font-bold text-slate-400">| চুয়াডাঙ্গা</span>
-              </div>
-              
-              {/* Hospital Dropdown */}
-              <div className="relative inline-block mt-0.5">
-                <select
-                  value={selectedHospitalId}
-                  onChange={(e) => handleHospitalChange(e.target.value)}
-                  className="appearance-none pr-8 pl-1 py-0.5 bg-transparent text-sm sm:text-base font-black text-slate-900 border-b border-dashed border-slate-300 hover:border-sky-500 cursor-pointer focus:outline-none transition-colors"
+
+            {/* Right: Options Menu Toggle */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowOptionsMenu(!showOptionsMenu)}
+                className="w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center backdrop-blur-md transition-all active:scale-95 border border-white/25 cursor-pointer shrink-0 shadow-2xs"
+                aria-label="Options"
+                title="Options Menu"
+              >
+                <Menu className="w-4 h-4 text-white" />
+              </button>
+
+              {/* Dropdown Menu for TV & Reports */}
+              {showOptionsMenu && (
+                <div
+                  className="absolute right-0 top-[calc(100%+8px)] w-56 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2 z-50 animate-in zoom-in-95 duration-150"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  {hospitalsList.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name} ({toBanglaDigits(h._count?.doctors || 0)} জন ডাক্তার)
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
+                  <div className="px-3.5 py-1.5 border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                    Quick Tools
+                  </div>
+                  
+                  <Link
+                    href={`/hospital/tv-display?hospitalId=${selectedHospitalId || currentHospital?.id}`}
+                    target="_blank"
+                    onClick={() => setShowOptionsMenu(false)}
+                    className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-sky-50 hover:text-sky-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <Tv className="w-4 h-4 text-amber-500" />
+                    <span>Lobby TV Display</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={handleOpenReport}
+                    className="w-full text-left px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <Receipt className="w-4 h-4 text-emerald-600" />
+                    <span>Daily Financial Report</span>
+                  </button>
+
+                  <div className="border-t border-slate-100 mt-1 pt-1">
+                    <Link
+                      href={selectedHospitalId ? `/hospital/dashboard?hospitalId=${selectedHospitalId}` : '/hospital/dashboard'}
+                      onClick={() => setShowOptionsMenu(false)}
+                      className="w-full px-4 py-2 text-xs font-bold text-slate-500 hover:bg-slate-50 flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>Hospital Dashboard</span>
+                    </Link>
+                  </div>
+                </div>
+              )}
             </div>
+
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 🌟 2. MAIN CONTAINER & CONTROLS STRIP                                     */}
+      {/* ========================================================================= */}
+      <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-5 space-y-4 sm:space-y-5">
+        
+        {/* ========================================================================= */}
+        {/* 🌟 2. UNIFIED ULTRA-CLEAN & BALANCED RECEPTION CONTROL CARD               */}
+        {/* ========================================================================= */}
+        <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3.5">
+          
+          {/* Row 1: Hospital Name & Primary Action */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm sm:text-base font-black text-slate-900 truncate">
+                  {currentHospital?.name || 'Chuadanga Medical Center'}
+                </h2>
+                <OfficialVerifiedBadge size={15} />
+              </div>
+              <p className="text-[11px] font-medium text-slate-400 truncate mt-0.5">
+                {currentHospital?.address || 'Court Road, Chuadanga Sadar, Chuadanga'}
+              </p>
+            </div>
+
+            {/* Primary Action Button (Add Serial) */}
+            <button
+              type="button"
+              onClick={() => handleOpenBooking()}
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Add Serial</span>
+            </button>
           </div>
 
-          {/* Action Bar Right */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          {/* Row 2: Secondary Controls (Date Selector + Sound + Refresh) */}
+          <div className="flex items-center justify-between gap-2 pt-0.5">
             
-            {/* Date Picker */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
-              <Calendar className="w-3.5 h-3.5 text-sky-600" />
+            {/* Left: Date Picker Pill */}
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 bg-slate-50 text-[11px] sm:text-xs font-semibold text-slate-700 shadow-2xs flex-1 sm:flex-initial">
+              <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="bg-transparent border-none text-xs font-bold focus:outline-none cursor-pointer"
+                className="bg-transparent border-none text-[11px] sm:text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer w-full"
               />
             </div>
 
-            {/* Audio Toggle */}
-            <button
-              type="button"
-              onClick={() => setSoundEnabled(!soundEnabled)}
-              title={soundEnabled ? 'সাউন্ড চালু আছে' : 'সাউন্ড বন্ধ আছে'}
-              className={`p-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                soundEnabled
-                  ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
-                  : 'bg-slate-100 border-slate-200 text-slate-400 hover:text-slate-600'
-              }`}
-            >
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-            </button>
+            {/* Right: Audio & Refresh Toggles */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSoundEnabled(!soundEnabled)}
+                title={soundEnabled ? 'Calling sound is ON' : 'Calling sound is MUTED'}
+                className={`p-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer shadow-2xs ${
+                  soundEnabled
+                    ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                    : 'bg-slate-100 border-slate-200 text-slate-400 hover:text-slate-600'
+                }`}
+              >
+                {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              </button>
 
-            {/* Refresh */}
-            <button
-              type="button"
-              onClick={() => fetchQueue(true)}
-              disabled={refreshing}
-              title="রিমোট রিফ্রেশ"
-              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold transition-all cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-sky-600' : ''}`} />
-            </button>
+              <button
+                type="button"
+                onClick={() => fetchQueue(true)}
+                disabled={refreshing}
+                title="Refresh Queue"
+                className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-sky-600' : ''}`} />
+              </button>
+            </div>
 
-            {/* TV Screen Button */}
-            <Link
-              href={`/hospital/tv-display?hospitalId=${selectedHospitalId || currentHospital?.id}`}
-              target="_blank"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-xs transition-all cursor-pointer"
-            >
-              <Tv className="w-3.5 h-3.5 text-amber-400" />
-              <span>লবি টিভি স্ক্রিন</span>
-            </Link>
+          </div>
 
-            {/* Daily Report Button */}
-            <button
-              type="button"
-              onClick={handleOpenReport}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-black transition-all cursor-pointer"
-            >
-              <Receipt className="w-3.5 h-3.5 text-emerald-600" />
-              <span>আজকের হিসাব</span>
-            </button>
+          {/* Row 3: Hairline Divider + Ultra-Clean 4-KPI Row */}
+          <div className="pt-3.5 border-t border-slate-100 grid grid-cols-4 divide-x divide-slate-100 text-center">
+            
+            <div className="px-1 sm:px-2">
+              <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 block uppercase tracking-wider">
+                Total
+              </span>
+              <span className="text-lg sm:text-2xl font-black text-slate-900 mt-1 block leading-none">
+                {overallStats.totalToday}
+              </span>
+            </div>
 
-            {/* Fast Walk-in Entry CTA */}
-            <button
-              type="button"
-              onClick={() => handleOpenBooking()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-xs transition-all active:scale-95 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>দ্রুত সিরিয়াল দিন</span>
-            </button>
+            <div className="px-1 sm:px-2">
+              <span className="text-[10px] sm:text-[11px] font-bold text-amber-600 block uppercase tracking-wider">
+                Waiting
+              </span>
+              <span className="text-lg sm:text-2xl font-black text-amber-600 mt-1 block leading-none">
+                {overallStats.waitingToday}
+              </span>
+            </div>
+
+            <div className="px-1 sm:px-2">
+              <span className="text-[10px] sm:text-[11px] font-bold text-sky-600 block uppercase tracking-wider">
+                Calling
+              </span>
+              <span className="text-lg sm:text-2xl font-black text-sky-600 mt-1 block leading-none">
+                {overallStats.inConsultationToday + overallStats.callingToday}
+              </span>
+            </div>
+
+            <div className="px-1 sm:px-2">
+              <span className="text-[10px] sm:text-[11px] font-bold text-emerald-600 block uppercase tracking-wider">
+                Completed
+              </span>
+              <span className="text-lg sm:text-2xl font-black text-emerald-600 mt-1 block leading-none">
+                {overallStats.completedToday}
+              </span>
+            </div>
 
           </div>
 
         </div>
-      </header>
 
-      {/* Main Body */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
-        
-        {/* Top Metric Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          
-          <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs">
-            <span className="text-[11px] font-bold text-slate-400 block">মোট রোগী আজ</span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-2xl font-black text-slate-900">{toBanglaDigits(overallStats.totalToday)}</span>
-              <span className="text-xs font-bold text-slate-400">জন</span>
-            </div>
-          </div>
-
-          <div className="bg-white p-3.5 rounded-2xl border border-amber-200/70 bg-amber-50/20 shadow-2xs">
-            <span className="text-[11px] font-bold text-amber-700 block">অপেক্ষমাণ রোগী</span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-2xl font-black text-amber-800">{toBanglaDigits(overallStats.waitingToday)}</span>
-              <span className="text-xs font-bold text-amber-600">জন</span>
-            </div>
-          </div>
-
-          <div className="bg-white p-3.5 rounded-2xl border border-sky-200/70 bg-sky-50/20 shadow-2xs">
-            <span className="text-[11px] font-bold text-sky-700 block">পরামর্শ চলছে / ডাকা হচ্ছে</span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-2xl font-black text-sky-800">{toBanglaDigits(overallStats.inConsultationToday + overallStats.callingToday)}</span>
-              <span className="text-xs font-bold text-sky-600">জন</span>
-            </div>
-          </div>
-
-          <div className="bg-white p-3.5 rounded-2xl border border-emerald-200/70 bg-emerald-50/20 shadow-2xs">
-            <span className="text-[11px] font-bold text-emerald-700 block">পরামর্শ সম্পন্ন</span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-2xl font-black text-emerald-800">{toBanglaDigits(overallStats.completedToday)}</span>
-              <span className="text-xs font-bold text-emerald-600">জন</span>
-            </div>
-          </div>
-
-          <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs">
-            <span className="text-[11px] font-bold text-slate-400 block">মোট অ্যাক্টিভ ডাক্তার</span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-2xl font-black text-slate-900">{toBanglaDigits(overallStats.totalDoctors || doctors.length)}</span>
-              <span className="text-xs font-bold text-slate-400">জন</span>
-            </div>
-          </div>
-
-          <div className="bg-white p-3.5 rounded-2xl border border-indigo-200/70 bg-indigo-50/20 shadow-2xs">
-            <span className="text-[11px] font-bold text-indigo-700 block">মোট কালেকশন (সম্পন্ন)</span>
-            <div className="flex items-baseline gap-0.5 mt-0.5">
-              <span className="text-xl font-black text-indigo-900">৳ {toBanglaDigits(overallStats.totalRevenueToday)}</span>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Doctor Grid (Multi-Doctor Overview) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
+        {/* ========================================================================= */}
+        {/* 🌟 4. DOCTORS LIVE CHAMBER SECTION (Clean Doctor Profile Card Standard)   */}
+        {/* ========================================================================= */}
+        <section className="space-y-3.5">
+          <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-black text-slate-900 tracking-tight">
-                হাসপাতালের সকল ডাক্তারের লাইভ চেম্বার
+              <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight">
+                Live Doctor Chambers
               </h2>
-              <span className="text-xs font-bold px-2 py-0.5 bg-slate-200 text-slate-700 rounded-full">
-                {toBanglaDigits(doctors.length)} জন
+              <span className="text-xs font-bold px-2.5 py-0.5 bg-sky-50 text-sky-700 border border-sky-200/80 rounded-full">
+                {doctors.length} Doctors
               </span>
             </div>
             <span className="text-xs font-bold text-slate-400 hidden sm:inline-block">
-              রুম অনুযায়ী রোগী ডাকুন বা দ্রুত এন্ট্রি নিন
+              Manage queues, call next patient, or issue walk-in serials
             </span>
           </div>
 
-          {loading ? (
-            <div className="py-12 text-center text-slate-400 text-sm font-bold animate-pulse">
-              ডাক্তারদের চেম্বার তথ্য লোড হচ্ছে...
+          {loading && doctors.length === 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5 animate-pulse">
+              {[1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-3.5"
+                >
+                  <div className="flex gap-3.5 items-start">
+                    <div className="w-[100px] h-[100px] rounded-2xl bg-slate-200/80 shrink-0" />
+                    <div className="flex-1 space-y-2 pt-1">
+                      <div className="h-4 bg-slate-200 rounded-md w-3/4" />
+                      <div className="h-3 bg-slate-100 rounded-md w-1/2" />
+                      <div className="h-3 bg-sky-100 rounded-md w-2/3" />
+                      <div className="flex gap-2 pt-1">
+                        <div className="h-5 bg-slate-100 rounded-lg w-16" />
+                        <div className="h-5 bg-emerald-100 rounded-lg w-16" />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="h-10 bg-slate-100 rounded-2xl" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="h-9 bg-slate-100 rounded-xl" />
+                    <div className="h-9 bg-slate-100 rounded-xl" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : doctors.length === 0 ? (
             <div className="p-8 text-center bg-white rounded-3xl border border-slate-200 text-slate-500 font-bold text-xs">
-              এই হাসপাতালে কোনো সক্রিয় ডাক্তার পাওয়া যায়নি।
+              No active doctors found for this hospital.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
               {doctors.map((doc) => {
                 const isFiltered = selectedDoctorFilter === doc.id;
+                const isFemale = doc.name && /(parveen|parvin|sultana|begum|akter|yasmin|fatema|fahmida|rehana|tahmina|nazma|shamim|shamima|rumana)/i.test(doc.name);
+                const fallbackPhoto = isFemale
+                  ? 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=500&auto=format&fit=crop&q=80'
+                  : 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=500&auto=format&fit=crop&q=80';
+                const docPhoto = doc.photoUrl || fallbackPhoto;
+
                 return (
                   <div
                     key={doc.id}
-                    className={`bg-white rounded-3xl border transition-all p-4 flex flex-col justify-between gap-3 shadow-2xs hover:shadow-xs ${
+                    className={`card-nuvica flex flex-col justify-between bg-white p-4 sm:p-5 rounded-3xl border transition-all duration-300 space-y-3.5 shadow-xs hover:shadow-md ${
                       isFiltered ? 'border-sky-500 ring-2 ring-sky-100' : 'border-slate-200/80 hover:border-slate-300'
                     }`}
                   >
-                    {/* Header info */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="text-[11px] font-black text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md inline-block mb-1 border border-sky-200/60">
-                            {doc.chamberRoom || 'চেম্বার রুম'}
-                          </span>
-                          <h3 className="text-sm font-black text-slate-900 leading-snug">
+                    {/* Top: 1:1 Photo on Left + Credentials on Right */}
+                    <div className="flex gap-3.5 sm:gap-4 items-start">
+                      
+                      {/* 1:1 Square Doctor Photo */}
+                      <div
+                        onClick={() => setLightboxImage({ url: docPhoto, name: doc.name })}
+                        className="relative aspect-square w-[95px] xs:w-[105px] sm:w-[115px] shrink-0 rounded-2xl overflow-hidden shadow-xs border-2 border-white bg-slate-100 cursor-pointer group/photo hover:ring-2 hover:ring-sky-400 hover:shadow-md transition-all duration-300"
+                        title="Click to zoom photo"
+                      >
+                        <img
+                          src={docPhoto}
+                          alt={doc.name}
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = fallbackPhoto;
+                          }}
+                          className="w-full h-full object-cover object-top group-hover/photo:scale-105 transition-transform duration-500"
+                        />
+                        <div className="absolute inset-0 bg-black/25 opacity-0 group-hover/photo:opacity-100 transition-opacity flex items-center justify-center">
+                          <div className="w-6 h-6 rounded-full bg-white/90 text-sky-700 flex items-center justify-center shadow-md">
+                            <ZoomIn className="w-3.5 h-3.5" />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right: Credentials */}
+                      <div className="flex-1 min-w-0 space-y-1">
+                        
+                        {/* Doctor Name & Verified Badge */}
+                        <div className="flex items-start gap-1.5">
+                          <h3 className="font-black text-sm sm:text-base text-nuvicaNavy-950 leading-snug truncate">
                             {doc.name}
                           </h3>
-                          <p className="text-[11.5px] font-bold text-slate-500 line-clamp-1">
-                            {doc.specialization}
-                          </p>
+                          <OfficialVerifiedBadge size={16} />
                         </div>
-                        
-                        {/* Consultation fee badge */}
-                        <div className="text-right shrink-0">
-                          <span className="text-xs font-black text-slate-900 block">
-                            ৳ {toBanglaDigits(doc.consultationFee || 0)}
+
+                        {/* Degrees */}
+                        <p className="text-[11px] sm:text-xs text-slate-400 font-medium line-clamp-1">
+                          {doc.degrees || 'MBBS, Specialist'}
+                        </p>
+
+                        {/* Specialization */}
+                        <p className="text-xs sm:text-[13px] font-black text-sky-700 leading-snug line-clamp-1">
+                          {doc.specialization}
+                        </p>
+
+                        {/* Room & Fee Pills */}
+                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                          <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[10.5px] font-bold border border-slate-200/60 inline-flex items-center gap-1">
+                            <Building2 className="w-3 h-3 text-slate-400" />
+                            <span className="truncate max-w-[120px]">{doc.chamberRoom || 'Room 101'}</span>
                           </span>
-                          <span className="text-[10px] font-bold text-slate-400">ভিজিট ফি</span>
+                          <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 text-[10.5px] font-black border border-emerald-200/60 inline-flex items-center gap-0.5">
+                            ৳ {doc.consultationFee || 700} Fee
+                          </span>
                         </div>
+
                       </div>
 
-                      {/* Current Running Serial Box */}
-                      <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-                        <div>
-                          <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">
-                            বর্তমান সিরিয়াল
-                          </span>
-                          <span className="text-lg font-black text-slate-900">
-                            {doc.runningSerial ? `সিরিয়াল ${formatSerialBangla(doc.runningSerial)}` : 'চেম্বার শুরু হয়নি'}
-                          </span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">
-                            অপেক্ষমাণ
-                          </span>
-                          <span className="text-sm font-black text-amber-700">
-                            {toBanglaDigits(doc.stats?.waiting || 0)} জন
-                          </span>
-                        </div>
-                      </div>
                     </div>
 
-                    {/* Action Buttons for this Doctor */}
-                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100">
+                    {/* Middle: Sleek, Minimal Single-Line Status Strip */}
+                    {doc.runningSerial ? (
+                      <div className="px-3 py-2 rounded-2xl bg-amber-500/10 border border-amber-300/80 flex items-center justify-between animate-pulse">
+                        <div className="flex items-center gap-2">
+                          <Bell className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span className="text-xs font-black text-amber-950">
+                            Calling Serial #{formatSerial(doc.runningSerial)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDoctorFilter(isFiltered ? 'ALL' : doc.id)}
+                          className="text-[11px] font-bold text-amber-800 hover:underline cursor-pointer"
+                        >
+                          {doc.stats?.waiting || 0} Waiting →
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="px-3 py-2 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
+                          <span className="font-semibold text-slate-500 text-[11.5px]">
+                            Chamber Offline
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDoctorFilter(isFiltered ? 'ALL' : doc.id)}
+                          className={`text-[11px] font-bold transition-colors cursor-pointer ${
+                            isFiltered ? 'text-sky-700 underline font-black' : 'text-slate-400 hover:text-slate-700'
+                          }`}
+                        >
+                          {isFiltered ? 'Showing Queue' : `${doc.stats?.waiting || 0} Waiting`}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Bottom: Exactly 2 Balanced Primary Action Buttons */}
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
                       
-                      {/* Fast Entry for this doctor */}
+                      {/* Button 1: Add Serial */}
                       <button
                         type="button"
                         onClick={() => handleOpenBooking(doc.id)}
-                        className="py-2 px-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-black border border-sky-200 flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                        title="এই ডাক্তারের সিরিয়াল দিন"
+                        className="py-2.5 px-3 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
+                        title="Book a new serial for this doctor"
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>সিরিয়াল</span>
+                        <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                        <span>Add Serial</span>
                       </button>
 
-                      {/* Call Next Button */}
+                      {/* Button 2: Call Next */}
                       <button
                         type="button"
                         onClick={() => handleCallNextDoctor(doc)}
-                        className="py-2 px-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-black border border-amber-200 flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                        title="পরবর্তী রোগীকে ডাকুন"
+                        className="py-2.5 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                        title="Call the next waiting patient"
                       >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>পরের জন</span>
-                      </button>
-
-                      {/* Filter Queue Button */}
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDoctorFilter(isFiltered ? 'ALL' : doc.id)}
-                        className={`py-2 px-2 rounded-xl text-xs font-black border transition-colors flex items-center justify-center gap-1 cursor-pointer ${
-                          isFiltered
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                        title="শুধুমাত্র এই ডাক্তারের কিউ দেখুন"
-                      >
-                        <Users className="w-3.5 h-3.5" />
-                        <span>{isFiltered ? 'সকল' : 'কিউ'}</span>
+                        <Volume2 className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Call Next</span>
                       </button>
 
                     </div>
@@ -661,24 +814,39 @@ function HospitalReceptionContent() {
           )}
         </section>
 
-        {/* Live Patient Queue Management Section */}
-        <section className="bg-white rounded-3xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
+        {/* ========================================================================= */}
+        {/* 🌟 5. LIVE PATIENT QUEUE TABLE & MANAGEMENT SECTION                      */}
+        {/* ========================================================================= */}
+        <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
           
           {/* Header & Filter Controls */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-black">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center font-bold shadow-2xs">
                 <Users className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm sm:text-base font-black text-slate-900">
-                  লাইভ রোগীর সিরিয়াল তালিকা
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                  <span>Live Patient Queue</span>
+                  {selectedDoctorFilter !== 'ALL' && selectedDoctorObj && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-sky-100 text-sky-800 text-[11px] rounded-full font-bold">
+                      {selectedDoctorObj.name}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDoctorFilter('ALL')}
+                        className="hover:text-rose-600"
+                        title="Clear filter"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs font-bold text-slate-400">
                   {selectedDoctorFilter === 'ALL'
-                    ? 'হাসপাতালের সব ডাক্তারের সমন্বিত কিউ'
-                    : `${doctors.find((d) => d.id === selectedDoctorFilter)?.name}-এর চেম্বার তালিকা`}
+                    ? 'All doctors combined queue'
+                    : `Active queue for ${selectedDoctorObj?.name}`}
                 </p>
               </div>
             </div>
@@ -691,26 +859,12 @@ function HospitalReceptionContent() {
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="রোগী বা ফোন নম্বর..."
+                  placeholder="Patient name or phone..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-8 pr-3 py-1.5 text-xs font-bold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500 w-44 sm:w-56 transition-all"
                 />
               </div>
-
-              {/* Doctor filter dropdown */}
-              <select
-                value={selectedDoctorFilter}
-                onChange={(e) => setSelectedDoctorFilter(e.target.value)}
-                className="py-1.5 px-3 text-xs font-bold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer"
-              >
-                <option value="ALL">সব ডাক্তার ({toBanglaDigits(doctors.length)})</option>
-                {doctors.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({toBanglaDigits(d.stats?.total || 0)})
-                  </option>
-                ))}
-              </select>
 
               {/* Status filter dropdown */}
               <select
@@ -718,12 +872,12 @@ function HospitalReceptionContent() {
                 onChange={(e) => setSelectedStatusFilter(e.target.value)}
                 className="py-1.5 px-3 text-xs font-bold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer"
               >
-                <option value="ALL">সব স্ট্যাটাস</option>
-                <option value="WAITING">অপেক্ষমাণ</option>
-                <option value="CALLING">ডাকা হচ্ছে</option>
-                <option value="IN_CONSULTATION">পরামর্শ চলছে</option>
-                <option value="COMPLETED">সম্পন্ন</option>
-                <option value="SKIPPED">অনুপস্থিত</option>
+                <option value="ALL">All Status ({allFilteredAppointments.length})</option>
+                <option value="WAITING">Waiting</option>
+                <option value="CALLING">Calling</option>
+                <option value="IN_CONSULTATION">In Consultation</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="SKIPPED">Skipped</option>
               </select>
 
             </div>
@@ -732,31 +886,37 @@ function HospitalReceptionContent() {
 
           {/* Queue Table */}
           <div className="overflow-x-auto">
-            {allFilteredAppointments.length === 0 ? (
+            {loading && doctors.length === 0 ? (
+              <div className="py-6 space-y-2 animate-pulse">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-10 bg-slate-100 rounded-xl w-full" />
+                ))}
+              </div>
+            ) : allFilteredAppointments.length === 0 ? (
               <div className="py-12 text-center text-slate-400 font-bold text-xs space-y-2">
                 <AlertCircle className="w-8 h-8 text-slate-300 mx-auto" />
-                <p>কোনো রোগীর রেকর্ড পাওয়া যায়নি।</p>
+                <p>No patient appointments found for this selection.</p>
                 <button
                   type="button"
                   onClick={() => handleOpenBooking()}
                   className="px-3.5 py-1.5 bg-sky-50 text-sky-700 rounded-xl text-xs font-bold border border-sky-200 hover:bg-sky-100 transition-colors cursor-pointer"
                 >
-                  + নতুন রোগী এন্ট্রি দিন
+                  + Add New Patient Serial
                 </button>
               </div>
             ) : (
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 text-slate-400 font-black text-[11px] uppercase tracking-wider">
-                    <th className="py-3 px-3">সিরিয়াল</th>
-                    <th className="py-3 px-3">রোগীর বিবরণ</th>
-                    <th className="py-3 px-3">ডাক্তার ও রুম</th>
-                    <th className="py-3 px-3">সময় ও টাইপ</th>
-                    <th className="py-3 px-3">স্ট্যাটাস</th>
-                    <th className="py-3 px-3 text-right">অ্যাকশন</th>
+                  <tr className="border-b border-slate-100 text-slate-400 font-bold text-[11px] uppercase tracking-wider">
+                    <th className="py-3 px-3">Serial</th>
+                    <th className="py-3 px-3">Patient Details</th>
+                    <th className="py-3 px-3">Doctor & Room</th>
+                    <th className="py-3 px-3">Time & Type</th>
+                    <th className="py-3 px-3">Status</th>
+                    <th className="py-3 px-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-bold">
+                <tbody className="divide-y divide-slate-100 font-medium">
                   {allFilteredAppointments.map((appt) => {
                     const isCalling = appt.queueStatus === 'CALLING';
                     const isInConsultation = appt.queueStatus === 'IN_CONSULTATION';
@@ -772,7 +932,7 @@ function HospitalReceptionContent() {
                         {/* Serial */}
                         <td className="py-3.5 px-3">
                           <span
-                            className={`w-9 h-9 rounded-2xl flex items-center justify-center font-black text-sm shadow-2xs ${
+                            className={`w-9 h-9 rounded-2xl flex items-center justify-center font-bold text-sm shadow-2xs ${
                               isCalling
                                 ? 'bg-amber-500 text-white animate-pulse'
                                 : isInConsultation
@@ -782,29 +942,29 @@ function HospitalReceptionContent() {
                                 : 'bg-slate-100 text-slate-800'
                             }`}
                           >
-                            {formatSerialBangla(appt.serialNumber)}
+                            {formatSerial(appt.serialNumber)}
                           </span>
                         </td>
 
                         {/* Patient info */}
                         <td className="py-3.5 px-3">
-                          <div className="font-black text-slate-900 text-xs sm:text-sm">
+                          <div className="font-bold text-slate-900 text-xs sm:text-sm">
                             {appt.patientName}
                           </div>
-                          <div className="text-[11px] text-slate-500 font-bold flex items-center gap-1.5 mt-0.5">
+                          <div className="text-[11px] text-slate-500 font-medium flex items-center gap-1.5 mt-0.5">
                             <Phone className="w-3 h-3 text-slate-400" />
                             <span>{appt.patientPhone}</span>
-                            {appt.patientAge && <span>• {toBanglaDigits(appt.patientAge)} বছর</span>}
+                            {appt.patientAge && <span>• {appt.patientAge} yrs</span>}
                           </div>
                         </td>
 
                         {/* Doctor info */}
                         <td className="py-3.5 px-3">
-                          <div className="font-black text-slate-900 line-clamp-1">
+                          <div className="font-bold text-slate-900 line-clamp-1">
                             {appt.doctor?.name}
                           </div>
                           <div className="text-[11px] font-bold text-sky-700">
-                            {appt.doctor?.chamberRoom || 'চেম্বার রুম'}
+                            {appt.doctor?.chamberRoom || 'Room 101'}
                           </div>
                         </td>
 
@@ -814,37 +974,37 @@ function HospitalReceptionContent() {
                             {appt.estimatedTime || appt.timeSlot}
                           </div>
                           <span
-                            className={`text-[10px] font-black px-1.5 py-0.5 rounded-md inline-block mt-0.5 ${
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-block mt-0.5 ${
                               appt.isWalkIn
                                 ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/50'
                                 : 'bg-slate-100 text-slate-600'
                             }`}
                           >
-                            {appt.isWalkIn ? 'ওয়াক-ইন' : 'অনলাইন বুকিং'}
+                            {appt.isWalkIn ? 'Walk-in' : 'Online Booking'}
                           </span>
                         </td>
 
                         {/* Status Badge */}
                         <td className="py-3.5 px-3">
                           {isCalling ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1 animate-pulse">
-                              <Volume2 className="w-3 h-3" /> ডাকা হচ্ছে
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1 animate-pulse">
+                              <Volume2 className="w-3 h-3" /> Calling
                             </span>
                           ) : isInConsultation ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-sky-100 text-sky-800 border border-sky-300 inline-flex items-center gap-1">
-                              <Stethoscope className="w-3 h-3" /> পরামর্শ চলছে
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300 inline-flex items-center gap-1">
+                              <Stethoscope className="w-3 h-3" /> In Consultation
                             </span>
                           ) : isCompleted ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" /> সম্পন্ন
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3" /> Completed
                             </span>
                           ) : appt.queueStatus === 'SKIPPED' ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-50 text-rose-700 border border-rose-200">
-                              অনুপস্থিত
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                              Skipped
                             </span>
                           ) : (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-slate-100 text-slate-600 border border-slate-200">
-                              অপেক্ষমাণ
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              Waiting
                             </span>
                           )}
                         </td>
@@ -857,7 +1017,7 @@ function HospitalReceptionContent() {
                             <button
                               type="button"
                               onClick={() => handleUpdateStatus(appt.id, 'CALLING')}
-                              title="রোগীকে ডাকুন"
+                              title="Call patient"
                               className="p-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors cursor-pointer"
                             >
                               <Volume2 className="w-3.5 h-3.5" />
@@ -867,7 +1027,7 @@ function HospitalReceptionContent() {
                             <button
                               type="button"
                               onClick={() => handleUpdateStatus(appt.id, 'IN_CONSULTATION')}
-                              title="চেম্বারে প্রবেশ করেছে"
+                              title="Entered Chamber"
                               className="p-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition-colors cursor-pointer"
                             >
                               <Stethoscope className="w-3.5 h-3.5" />
@@ -877,7 +1037,7 @@ function HospitalReceptionContent() {
                             <button
                               type="button"
                               onClick={() => handleUpdateStatus(appt.id, 'COMPLETED')}
-                              title="পরামর্শ সম্পন্ন"
+                              title="Mark Completed"
                               className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
@@ -887,7 +1047,7 @@ function HospitalReceptionContent() {
                             <button
                               type="button"
                               onClick={() => handlePrintExisting(appt, appt.doctor)}
-                              title="থার্মাল টোকেন প্রিন্ট"
+                              title="Print Thermal Token Slip"
                               className="p-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
                             >
                               <Printer className="w-3.5 h-3.5" />
@@ -908,20 +1068,55 @@ function HospitalReceptionContent() {
 
       </main>
 
-      {/* Rapid Walk-in Booking Modal */}
+      {/* ========================================================================= */}
+      {/* 🌟 6. LIGHTBOX PHOTO ZOOM MODAL                                           */}
+      {/* ========================================================================= */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div
+            className="relative max-w-sm w-full bg-white rounded-3xl overflow-hidden shadow-2xl p-3 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-2 pt-1">
+              <span className="font-bold text-sm text-slate-900">{lightboxImage.name}</span>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="aspect-square w-full rounded-2xl overflow-hidden bg-slate-100">
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.name}
+                className="w-full h-full object-cover object-top"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 🌟 7. RAPID WALK-IN BOOKING MODAL                                         */}
+      {/* ========================================================================= */}
       {showBookingModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-3xl shadow-xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-sky-600 text-white flex items-center justify-between">
+            <div className="p-4 sm:p-5 bg-gradient-to-r from-sky-600 to-sky-700 text-white flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
                   <Plus className="w-4 h-4 text-white" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black">দ্রুত সিরিয়াল বুকিং</h3>
-                  <p className="text-xs text-sky-100 font-bold">কাউন্টার ও ফোন বুকিং এন্ট্রি</p>
+                  <h3 className="text-base font-bold">New Patient Serial</h3>
+                  <p className="text-xs text-sky-100 font-medium">Counter & Walk-in Entry</p>
                 </div>
               </div>
               <button
@@ -950,18 +1145,18 @@ function HospitalReceptionContent() {
 
               {/* Select Doctor */}
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
-                  ডাক্তার নির্বাচন করুন *
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Select Doctor *
                 </label>
                 <select
                   value={bookingDoctorId}
                   onChange={(e) => setBookingDoctorId(e.target.value)}
                   required
-                  className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-black text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
+                  className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500 cursor-pointer"
                 >
                   {doctors.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.name} — {d.chamberRoom} (ফি: ৳{toBanglaDigits(d.consultationFee)})
+                      {d.name} — {d.chamberRoom} (Fee: ৳{d.consultationFee})
                     </option>
                   ))}
                 </select>
@@ -969,24 +1164,24 @@ function HospitalReceptionContent() {
 
               {/* Patient Name */}
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
-                  রোগীর নাম *
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Patient Name *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="যেমন: মোঃ রফিকুল ইসলাম"
+                  placeholder="e.g. John Doe"
                   value={bookingPatientName}
                   onChange={(e) => setBookingPatientName(e.target.value)}
                   autoFocus
-                  className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-black text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
+                  className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
                 />
               </div>
 
               {/* Patient Phone */}
               <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">
-                  মোবাইল নম্বর * (অটো SMS যাবে)
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Mobile Number * (Auto SMS Notification)
                 </label>
                 <input
                   type="tel"
@@ -994,37 +1189,37 @@ function HospitalReceptionContent() {
                   placeholder="017xxxxxxxx"
                   value={bookingPatientPhone}
                   onChange={(e) => setBookingPatientPhone(e.target.value)}
-                  className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-black text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
+                  className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
                 />
               </div>
 
               {/* Age & Gender */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-black text-slate-700 mb-1">
-                    বয়স
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Age
                   </label>
                   <input
                     type="number"
                     placeholder="30"
                     value={bookingPatientAge}
                     onChange={(e) => setBookingPatientAge(e.target.value)}
-                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-black text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
+                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black text-slate-700 mb-1">
-                    লিঙ্গ
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Gender
                   </label>
                   <select
                     value={bookingPatientGender}
                     onChange={(e) => setBookingPatientGender(e.target.value)}
-                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-black text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
+                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500 cursor-pointer"
                   >
-                    <option value="Male">পুরুষ</option>
-                    <option value="Female">মহিলা</option>
-                    <option value="Child">শিশু</option>
-                    <option value="Other">অন্যান্য</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Child">Child</option>
+                    <option value="Other">Other</option>
                   </select>
                 </div>
               </div>
@@ -1036,9 +1231,9 @@ function HospitalReceptionContent() {
                     type="checkbox"
                     checked={bookingIsWalkIn}
                     onChange={(e) => setBookingIsWalkIn(e.target.checked)}
-                    className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500"
+                    className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
                   />
-                  <span>সরাসরি কাউন্টার ওয়াক-ইন (Walk-in)</span>
+                  <span>Direct Counter Walk-in</span>
                 </label>
 
                 <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-sky-700">
@@ -1046,10 +1241,10 @@ function HospitalReceptionContent() {
                     type="checkbox"
                     checked={autoPrintToken}
                     onChange={(e) => setAutoPrintToken(e.target.checked)}
-                    className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500"
+                    className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
                   />
                   <Printer className="w-3.5 h-3.5" />
-                  <span>অটো টোকেন প্রিন্ট</span>
+                  <span>Auto-Print Slip</span>
                 </label>
               </div>
 
@@ -1057,9 +1252,9 @@ function HospitalReceptionContent() {
               <button
                 type="submit"
                 disabled={bookingSubmitting}
-                className="w-full py-3.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-black shadow-xs transition-all active:scale-95 cursor-pointer mt-2 flex items-center justify-center gap-2"
+                className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white text-sm font-bold shadow-xs transition-all active:scale-95 cursor-pointer mt-2 flex items-center justify-center gap-2"
               >
-                {bookingSubmitting ? 'সিরিয়াল তৈরি হচ্ছে...' : 'সিরিয়াল কনফার্ম করুন ➜'}
+                {bookingSubmitting ? 'Generating Serial...' : 'Confirm Serial ➜'}
               </button>
 
             </form>
@@ -1073,6 +1268,7 @@ function HospitalReceptionContent() {
         <PosThermalTokenModal
           token={printToken}
           doctor={printDoctor}
+          hospital={currentHospital}
           onClose={() => {
             setPrintToken(null);
             setPrintDoctor(null);
@@ -1091,8 +1287,8 @@ function HospitalReceptionContent() {
               <div className="flex items-center gap-2.5">
                 <Receipt className="w-5 h-5 text-emerald-400" />
                 <div>
-                  <h3 className="text-base font-black">{currentHospital?.name} — দিনশেষের হিসাব</h3>
-                  <p className="text-xs text-slate-400 font-bold">তারিখ: {toBanglaDigits(selectedDate)}</p>
+                  <h3 className="text-base font-bold">{currentHospital?.name} — Daily Summary Report</h3>
+                  <p className="text-xs text-slate-400 font-medium">Date: {selectedDate}</p>
                 </div>
               </div>
               <button
@@ -1108,7 +1304,7 @@ function HospitalReceptionContent() {
             <div className="p-5 overflow-y-auto space-y-4 flex-1">
               {reportLoading ? (
                 <div className="py-12 text-center text-slate-400 font-bold text-xs">
-                  রিপোর্ট তৈরি হচ্ছে...
+                  Generating summary report...
                 </div>
               ) : dailyReportData ? (
                 <div className="space-y-4">
@@ -1116,21 +1312,21 @@ function HospitalReceptionContent() {
                   {/* Summary Bar */}
                   <div className="grid grid-cols-3 gap-2.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
                     <div>
-                      <span className="text-[11px] font-bold text-slate-400 block">মোট রোগী</span>
+                      <span className="text-[11px] font-bold text-slate-400 block">Total Patients</span>
                       <span className="text-lg font-black text-slate-900">
-                        {toBanglaDigits(dailyReportData.summary?.grandTotalPatients)} জন
+                        {dailyReportData.summary?.grandTotalPatients || 0}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[11px] font-bold text-slate-400 block">সম্পন্ন</span>
+                      <span className="text-[11px] font-bold text-slate-400 block">Completed</span>
                       <span className="text-lg font-black text-emerald-700">
-                        {toBanglaDigits(dailyReportData.summary?.grandCompletedPatients)} জন
+                        {dailyReportData.summary?.grandCompletedPatients || 0}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[11px] font-bold text-slate-400 block">মোট সংগৃহীত ফি</span>
+                      <span className="text-[11px] font-bold text-slate-400 block">Total Revenue</span>
                       <span className="text-lg font-black text-indigo-700">
-                        ৳ {toBanglaDigits(dailyReportData.summary?.grandTotalRevenue)}
+                        ৳ {dailyReportData.summary?.grandTotalRevenue || 0}
                       </span>
                     </div>
                   </div>
@@ -1138,25 +1334,25 @@ function HospitalReceptionContent() {
                   {/* Doctor-wise table */}
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 text-slate-500 font-black text-[11px]">
-                        <th className="py-2 px-2">ডাক্তার ও চেম্বার</th>
-                        <th className="py-2 px-2 text-center">মোট রোগী</th>
-                        <th className="py-2 px-2 text-center">সম্পন্ন</th>
-                        <th className="py-2 px-2 text-right">ভিজিট ফি</th>
-                        <th className="py-2 px-2 text-right">মোট কালেকশন</th>
+                      <tr className="border-b border-slate-200 text-slate-500 font-bold text-[11px]">
+                        <th className="py-2 px-2">Doctor & Chamber</th>
+                        <th className="py-2 px-2 text-center">Total Patients</th>
+                        <th className="py-2 px-2 text-center">Completed</th>
+                        <th className="py-2 px-2 text-right">Fee</th>
+                        <th className="py-2 px-2 text-right">Total Revenue</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 font-bold">
+                    <tbody className="divide-y divide-slate-100 font-medium">
                       {(dailyReportData.doctorReports || []).map((doc: any) => (
                         <tr key={doc.doctorId}>
                           <td className="py-2.5 px-2">
-                            <div className="font-black text-slate-900">{doc.name}</div>
+                            <div className="font-bold text-slate-900">{doc.name}</div>
                             <div className="text-[10.5px] text-slate-400">{doc.chamberRoom}</div>
                           </td>
-                          <td className="py-2.5 px-2 text-center">{toBanglaDigits(doc.totalPatients)}</td>
-                          <td className="py-2.5 px-2 text-center text-emerald-700">{toBanglaDigits(doc.completedPatients)}</td>
-                          <td className="py-2.5 px-2 text-right text-slate-600">৳{toBanglaDigits(doc.consultationFee)}</td>
-                          <td className="py-2.5 px-2 text-right font-black text-indigo-700">৳{toBanglaDigits(doc.totalRevenue)}</td>
+                          <td className="py-2.5 px-2 text-center">{doc.totalPatients}</td>
+                          <td className="py-2.5 px-2 text-center text-emerald-700">{doc.completedPatients}</td>
+                          <td className="py-2.5 px-2 text-right text-slate-600">৳{doc.consultationFee}</td>
+                          <td className="py-2.5 px-2 text-right font-black text-indigo-700">৳{doc.totalRevenue}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1171,10 +1367,10 @@ function HospitalReceptionContent() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>রিপোর্ট প্রিন্ট করুন</span>
+                <span>Print Report</span>
               </button>
             </div>
 
@@ -1188,7 +1384,7 @@ function HospitalReceptionContent() {
 
 export default function HospitalReceptionPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs font-bold text-slate-400">রিসেপশন ডেস্ক লোড হচ্ছে...</div>}>
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs font-bold text-slate-400">Loading OPD Reception Desk...</div>}>
       <HospitalReceptionContent />
     </Suspense>
   );

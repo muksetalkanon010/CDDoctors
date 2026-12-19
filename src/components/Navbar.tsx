@@ -42,7 +42,9 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawerVisible, setDrawerVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const [isNavigatingBack, setIsNavigatingBack] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [notificationModalOpen, setNotificationModalOpen] = useState(false);
   const [user, setUser] = useState<{
@@ -81,15 +83,54 @@ export default function Navbar() {
   const closeMobileMenu = () => {
     if (isClosing) return;
     setIsClosing(true);
+    setDrawerVisible(false);
     setTimeout(() => {
       setMobileMenuOpen(false);
       setIsClosing(false);
-    }, 300);
+    }, 450);
   };
 
   const openMobileMenu = () => {
     setIsClosing(false);
     setMobileMenuOpen(true);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setDrawerVisible(true);
+      });
+    });
+  };
+
+  const handleBack = () => {
+    if (isNavigatingBack) return;
+    setIsNavigatingBack(true);
+
+    const isTopLevelSubPage = 
+      pathname === '/doctors' ||
+      pathname === '/hospitals' ||
+      pathname === '/notifications' ||
+      pathname === '/blood' ||
+      pathname === '/emergency' ||
+      pathname === '/telemedicine' ||
+      pathname === '/health-tips' ||
+      pathname === '/districts' ||
+      pathname === '/serial-tracker' ||
+      pathname === '/patient/vault' ||
+      pathname === '/patient/med-schedule';
+
+    React.startTransition(() => {
+      // Top-level hub pages always reliably return to homepage ('/')
+      if (isTopLevelSubPage) {
+        router.push('/');
+      } else if (typeof window !== 'undefined' && window.history.length > 1 && document.referrer.includes(window.location.host)) {
+        router.back();
+      } else {
+        router.push('/');
+      }
+    });
+
+    setTimeout(() => {
+      setIsNavigatingBack(false);
+    }, 350);
   };
 
   const handleLogout = async () => {
@@ -138,6 +179,7 @@ export default function Navbar() {
     if (path === '/emergency') return 'জরুরি হেল্পলাইন';
     if (path === '/health-tips') return 'স্বাস্থ্যবার্তা ও পরামর্শ';
     if (path.startsWith('/book/')) return 'ডাক্তার চেম্বার ও সিরিয়াল';
+    if (path === '/notifications' || path.startsWith('/notifications/')) return 'নোটিফিকেশন';
     if (path === '/districts') return 'জেলা নির্বাচন';
     return 'CD Doctors';
   };
@@ -208,15 +250,14 @@ export default function Navbar() {
 
               {/* Action Buttons: Notification Bell + Hamburger Menu */}
               <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setNotificationModalOpen(true)}
+                <Link
+                  href="/notifications"
                   className="w-[36px] h-[36px] rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center backdrop-blur-md transition-all active:scale-95 border border-white/30 cursor-pointer relative shadow-sm"
                   aria-label="Notifications"
                   title="নোটিফিকেশন"
                 >
                   <Bell className="w-3.5 h-3.5 text-white" />
-                </button>
+                </Link>
 
                 <button
                   type="button"
@@ -247,11 +288,12 @@ export default function Navbar() {
           <div className="w-full pt-3 pb-3 px-4 sm:px-5">
             <div className="flex items-center justify-between">
               
-              {/* Back Arrow Button */}
+              {/* Back Arrow Button with Smooth Page Transition */}
               <button
                 type="button"
-                onClick={() => router.back()}
-                className="w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center backdrop-blur-md transition-all active:scale-95 border border-white/25 cursor-pointer shrink-0 shadow-2xs"
+                onClick={handleBack}
+                disabled={isNavigatingBack}
+                className="w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white flex items-center justify-center backdrop-blur-md transition-all duration-200 active:scale-90 border border-white/25 cursor-pointer shrink-0 shadow-2xs"
                 aria-label="Go Back"
               >
                 <ChevronLeft className="w-4 h-4 text-white" />
@@ -346,6 +388,19 @@ export default function Navbar() {
                 isRedHeader ? 'bg-white/25' : 'bg-slate-200'
               }`} />
 
+              {/* Notification Link (Desktop) */}
+              <Link
+                href="/notifications"
+                className={`p-2 rounded-full transition-colors cursor-pointer relative ${
+                  isRedHeader
+                    ? 'text-white/80 hover:text-white hover:bg-white/10'
+                    : 'text-slate-500 hover:text-sky-600 hover:bg-slate-100'
+                }`}
+                title="নোটিফিকেশন"
+              >
+                <Bell className="w-4 h-4" />
+              </Link>
+
               {/* Profile / Login */}
               {user ? (
                 <div className="flex items-center gap-2">
@@ -436,45 +491,45 @@ export default function Navbar() {
         <div className="fixed inset-0 z-[99999] md:hidden font-bengali">
           {/* Dark Overlay Backdrop with Smooth Blur */}
           <div 
-            className={`fixed inset-0 bg-slate-950/75 backdrop-blur-xs transition-opacity duration-300 ${
-              isClosing ? 'opacity-0' : 'opacity-100'
+            className={`fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity duration-[450ms] ease-out ${
+              drawerVisible && !isClosing ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
             }`}
             onClick={closeMobileMenu}
           />
 
-          {/* Slide-out Drawer with Rounded-Left Edge and Obsidian Navy Gradient */}
+          {/* Slide-out Drawer with Rounded-Left Edge (Clean Medical CD Doctors Theme) */}
           <div 
-            className={`fixed top-0 right-0 bottom-0 w-[305px] sm:w-[325px] max-w-[86vw] bg-gradient-to-b from-[#031528] via-[#051d38] to-[#020e1c] rounded-l-[32px] sm:rounded-l-[36px] shadow-[-16px_0_45px_rgba(2,14,28,0.85)] border-l border-white/10 p-5 pt-4 flex flex-col justify-between z-20 transition-transform duration-300 ease-out select-none ${
-              isClosing ? 'translate-x-full' : 'translate-x-0 animate-in slide-in-from-right duration-300'
+            className={`fixed top-0 right-0 bottom-0 w-[305px] sm:w-[325px] max-w-[86vw] bg-white rounded-l-[32px] sm:rounded-l-[36px] shadow-[-16px_0_40px_rgba(15,23,42,0.14)] border-l border-slate-200/90 p-5 pt-4 flex flex-col justify-between z-20 transition-transform duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none will-change-transform ${
+              drawerVisible && !isClosing ? 'translate-x-0' : 'translate-x-full'
             }`}
           >
             {/* Top Area: Handle, Close Button & Profile Header */}
             <div>
               {/* Grab Handle & Close Button Row */}
               <div className="flex items-center justify-between pb-3">
-                <div className="w-10 h-1 bg-white/20 rounded-full" />
+                <div className="w-10 h-1 bg-slate-200 rounded-full" />
                 <button
                   type="button"
                   onClick={closeMobileMenu}
-                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/90 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer active:scale-95"
                   aria-label="Close Menu"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Profile Card Header (Matching Screenshot Layout) */}
+              {/* Profile Card Header (Matching Screenshot Layout, Clean CD Doctors Style) */}
               {user ? (
                 /* Logged-In User Profile Header */
                 <div className="flex items-center gap-3 pt-1 pb-3">
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-teal-400 via-sky-500 to-teal-700 flex items-center justify-center text-white font-black text-lg ring-2 ring-teal-400/30 shadow-md shrink-0">
+                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-sky-500 to-sky-700 flex items-center justify-center text-white font-black text-lg ring-2 ring-sky-200 shadow-xs shrink-0">
                     {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-extrabold text-[15.5px] text-white leading-tight truncate">
+                    <h3 className="font-extrabold text-[15.5px] text-slate-900 leading-tight truncate">
                       {user.name}
                     </h3>
-                    <p className="text-[11.5px] text-slate-400 font-medium truncate mt-0.5">
+                    <p className="text-[11.5px] text-slate-500 font-medium truncate mt-0.5">
                       {user.email || user.phone || 'CD Doctors Member'}
                     </p>
                   </div>
@@ -482,22 +537,22 @@ export default function Navbar() {
               ) : (
                 /* Guest / Not Signed-In Profile Header */
                 <div className="flex items-center gap-3 pt-1 pb-3">
-                  <div className="w-12 h-12 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-slate-300 ring-2 ring-white/10 shadow-md shrink-0">
-                    <User className="w-6 h-6 text-slate-200" />
+                  <div className="w-12 h-12 rounded-full bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 ring-2 ring-sky-100/70 shadow-xs shrink-0">
+                    <User className="w-6 h-6 text-sky-600" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-extrabold text-[15.5px] text-white leading-tight">
+                    <h3 className="font-extrabold text-[15.5px] text-slate-900 leading-tight">
                       CD Doctors
                     </h3>
-                    <p className="text-[11.5px] text-slate-400 font-medium mt-0.5">
-                      Not signed in (গেস্ট ইউজার)
+                    <p className="text-[11.5px] text-slate-500 font-medium mt-0.5">
+                      Not signed in
                     </p>
                   </div>
                 </div>
               )}
 
               {/* Subtle Elegant Separator Line */}
-              <div className="h-px bg-gradient-to-r from-transparent via-white/15 to-transparent my-2" />
+              <div className="h-px bg-slate-100 my-2" />
 
               {/* Navigation Links (Exact CD Doctors Navigation Options) */}
               <nav className="space-y-0.5 mt-2 overflow-y-auto max-h-[calc(100vh-275px)] pr-1 scrollbar-none">
@@ -510,12 +565,12 @@ export default function Navbar() {
                       onClick={closeMobileMenu}
                       className={`flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-[13.5px] font-bold transition-all duration-200 group ${
                         isActive
-                          ? 'bg-gradient-to-r from-sky-500/25 via-sky-600/15 to-transparent text-white font-black border-l-3 border-sky-400 shadow-xs'
-                          : 'text-slate-300 hover:text-white hover:bg-white/5'
+                          ? 'bg-sky-50 text-sky-700 font-black border-l-3 border-sky-600 shadow-2xs'
+                          : 'text-slate-700 hover:text-sky-700 hover:bg-slate-50'
                       }`}
                     >
                       <link.icon className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
-                        isActive ? 'text-sky-400' : 'text-slate-400 group-hover:text-sky-300'
+                        isActive ? 'text-sky-600' : 'text-slate-400 group-hover:text-sky-600'
                       }`} />
                       <span className="truncate">{link.name}</span>
                     </Link>
@@ -525,7 +580,7 @@ export default function Navbar() {
             </div>
 
             {/* Bottom Section (Matching Screenshot Buttons) */}
-            <div className="pt-3 border-t border-white/10 space-y-2">
+            <div className="pt-3 border-t border-slate-100 space-y-2">
               {user ? (
                 /* Logged-In User Action Buttons (Edit Profile + Sign Out) */
                 <div className="space-y-2">
@@ -535,18 +590,18 @@ export default function Navbar() {
                       closeMobileMenu();
                       setProfileModalOpen(true);
                     }}
-                    className="w-full py-2.5 px-4 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-slate-200 hover:text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
+                    className="w-full py-2.5 px-4 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
                   >
-                    <Edit3 className="w-3.5 h-3.5 text-sky-400" />
+                    <Edit3 className="w-3.5 h-3.5 text-sky-600" />
                     <span>Edit Profile (প্রোফাইল এডিট)</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full py-2.5 px-4 rounded-full border border-rose-500/25 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
+                    className="w-full py-2.5 px-4 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 hover:text-rose-800 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
                   >
-                    <LogOut className="w-3.5 h-3.5 text-rose-400" />
+                    <LogOut className="w-3.5 h-3.5 text-rose-600" />
                     <span>Sign Out (লগআউট)</span>
                   </button>
                 </div>
@@ -556,29 +611,11 @@ export default function Navbar() {
                   <Link
                     href="/login"
                     onClick={closeMobileMenu}
-                    className="w-full py-3 px-6 rounded-full bg-gradient-to-r from-sky-500 via-sky-600 to-sky-700 hover:from-sky-600 hover:to-sky-800 text-white font-extrabold text-[13.5px] shadow-lg shadow-sky-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98 text-center"
+                    className="w-full py-3 px-6 rounded-full bg-gradient-to-r from-sky-500 via-sky-600 to-sky-700 hover:from-sky-600 hover:to-sky-800 text-white font-extrabold text-[13.5px] shadow-md shadow-sky-600/25 flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98 text-center"
                   >
                     <LogIn className="w-4 h-4 text-white" />
                     <span>Sign In / Register</span>
                   </Link>
-
-                  <div className="flex items-center justify-center gap-3 pt-1 text-[11px] text-slate-400 font-medium">
-                    <Link
-                      href="/doctor/login"
-                      onClick={closeMobileMenu}
-                      className="hover:text-sky-300 transition-colors"
-                    >
-                      ডাক্তার পোর্টাল
-                    </Link>
-                    <span className="text-white/25">•</span>
-                    <Link
-                      href="/hospital/login"
-                      onClick={closeMobileMenu}
-                      className="hover:text-sky-300 transition-colors"
-                    >
-                      হাসপাতাল কাউন্টার
-                    </Link>
-                  </div>
                 </div>
               )}
             </div>
@@ -596,13 +633,6 @@ export default function Navbar() {
           onLogout={handleLogout}
         />
       )}
-
-      {/* Notification Modal */}
-      <NotificationModal
-        isOpen={notificationModalOpen}
-        onClose={() => setNotificationModalOpen(false)}
-        userDistrict={user?.district}
-      />
     </>
   );
 }

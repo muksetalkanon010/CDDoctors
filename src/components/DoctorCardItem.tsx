@@ -59,6 +59,7 @@ interface DoctorCardProps {
   filteredDistrict?: string;
   ALL_WEEK_DAYS?: any[];
   availableDayNamesSet?: Set<string>;
+  customLeftButton?: React.ReactNode;
 }
 
 const SPECIALIZATION_BANGLA_MAP: Record<string, string> = {
@@ -351,7 +352,7 @@ const BANGLA_DAYS_MAP = [
   { day: 5, short: 'শুক্র' },
 ];
 
-export default function DoctorCardItem({ doc, filteredDistrict }: DoctorCardProps) {
+export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton }: DoctorCardProps) {
   const [showImageModal, setShowImageModal] = useState(false);
   const [showChamberModal, setShowChamberModal] = useState(false);
   const [showTelemedicineModal, setShowTelemedicineModal] = useState(false);
@@ -432,6 +433,9 @@ export default function DoctorCardItem({ doc, filteredDistrict }: DoctorCardProp
             <img
               src={doc.photoUrl || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=500&auto=format&fit=crop&q=80'}
               alt={doc.name}
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=500&auto=format&fit=crop&q=80';
+              }}
               className="w-full h-full object-cover object-top group-hover/photo:scale-105 transition-transform duration-500"
             />
 
@@ -477,16 +481,20 @@ export default function DoctorCardItem({ doc, filteredDistrict }: DoctorCardProp
         {/* ========================================================================= */}
         <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100">
           
-          {/* Left: Chamber Button (Multi-Hospital & Schedules) */}
-          <button
-            type="button"
-            onClick={() => setShowChamberModal(true)}
-            className="w-full bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs sm:text-[13px] px-3 py-2.5 rounded-2xl flex items-center justify-center gap-1.5 transition-all duration-200 shadow-xs group/btn cursor-pointer active:scale-95"
-            title="ডাক্তারের চেম্বার, বসার দিন ও সিরিয়ালের নম্বর দেখুন"
-          >
-            <Building2 className="w-3.5 h-3.5 text-white shrink-0" />
-            <span className="truncate">চেম্বার ও সময়</span>
-          </button>
+          {/* Left: Custom Action Button (e.g. Send Request for Hospital Admin) or Default Chamber Button */}
+          {customLeftButton ? (
+            customLeftButton
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowChamberModal(true)}
+              className="w-full bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs sm:text-[13px] px-3 py-2.5 rounded-2xl flex items-center justify-center gap-1.5 transition-all duration-200 shadow-xs group/btn cursor-pointer active:scale-95"
+              title="ডাক্তারের চেম্বার, বসার দিন ও সিরিয়ালের নম্বর দেখুন"
+            >
+              <Building2 className="w-3.5 h-3.5 text-white shrink-0" />
+              <span className="truncate">চেম্বার ও সময়</span>
+            </button>
+          )}
 
           {/* Right: Profile Button -> Navigates to Dedicated Doctor Profile Page */}
           <Link

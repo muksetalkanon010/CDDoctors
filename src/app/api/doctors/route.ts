@@ -8,9 +8,29 @@ const DAY_NAMES_BN = ['রবিবার', 'সোমবার', 'মঙ্গ�
 const DAY_SHORT_BN = ['রবি', 'সোম', 'মঙ্গ', 'বুধ', 'বৃহ', 'শুক্র', 'শনি'];
 const DAY_NAMES_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+// In-Memory query cache for high-speed doctor listing
+const doctorsCache = new Map<string, { data: any; timestamp: number }>();
+const DOCTORS_CACHE_TTL = 45000; // 45 seconds
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
+    const cacheKey = request.url;
+    const now = Date.now();
+
+    // Fast Path: In-memory cache hit (< 1ms)
+    if (doctorsCache.has(cacheKey)) {
+      const entry = doctorsCache.get(cacheKey)!;
+      if (now - entry.timestamp < DOCTORS_CACHE_TTL) {
+        return NextResponse.json(entry.data, {
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'X-Cache': 'HIT',
+            'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90',
+          },
+        });
+      }
+    }
     const query = searchParams.get('q') || searchParams.get('query') || '';
     const specialty = searchParams.get('specialty') || searchParams.get('department') || '';
     const hospital = searchParams.get('hospital') || searchParams.get('hospitalSlug') || searchParams.get('hospitalId') || '';
@@ -134,6 +154,12 @@ export async function GET(request: Request) {
                 select: {
                   nameEn: true,
                   nameBn: true,
+                  division: {
+                    select: {
+                      nameEn: true,
+                      nameBn: true,
+                    },
+                  },
                 },
               },
             },
@@ -148,6 +174,10 @@ export async function GET(request: Request) {
           schedules: {
             select: {
               id: true,
+              hospitalId: true,
+              approvalStatus: true,
+              chamberName: true,
+              roomNumber: true,
               dayOfWeek: true,
               startTime: true,
               endTime: true,
@@ -211,34 +241,41 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json(
-      {
-        success: true,
-        metadata: {
-          total: totalCount,
-          page,
-          limit,
-          totalPages: Math.ceil(totalCount / limit),
-          filters: {
-            query: query || null,
-            specialty: specialty || null,
-            hospital: hospital || null,
-            area: area || null,
-            minFee: minFee ?? null,
-            maxFee: maxFee ?? null,
-            targetDayOfWeek: targetDayOfWeek ?? null,
-          },
+    const responsePayload = {
+      success: true,
+      metadata: {
+        total: totalCount,
+        page,
+        limit,
+        totalPages: Math.ceil(totalCount / limit),
+        filters: {
+          query: query || null,
+          specialty: specialty || null,
+          hospital: hospital || null,
+          area: area || null,
+          minFee: minFee ?? null,
+          maxFee: maxFee ?? null,
+          targetDayOfWeek: targetDayOfWeek ?? null,
         },
-        count: doctors.length,
-        doctors,
       },
-      {
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'no-store, max-age=0',
-        },
-      }
-    );
+      count: doctors.length,
+      doctors,
+    };
+
+    // Store in memory cache
+    doctorsCache.set(cacheKey, { data: responsePayload, timestamp: now });
+    if (doctorsCache.size > 100) {
+      const oldestKey = doctorsCache.keys().next().value;
+      if (oldestKey) doctorsCache.delete(oldestKey);
+    }
+
+    return NextResponse.json(responsePayload, {
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'X-Cache': 'MISS',
+        'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90',
+      },
+    });
   } catch (error: any) {
     console.error('Error in /api/doctors:', error);
     return NextResponse.json(

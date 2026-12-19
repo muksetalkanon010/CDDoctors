@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +17,10 @@ export async function GET(request: Request) {
       where: { id: hospitalId },
       include: {
         facilities: true,
+        departments: true,
+        district: {
+          include: { division: true },
+        },
         testAvailabilities: {
           include: { test: true },
         },
@@ -53,6 +58,9 @@ export async function PUT(request: Request) {
       bedStats, // JSON string or object
       hospitalType,
       establishedYear,
+      districtId,
+      latitude,
+      longitude,
       facilities, // array of string names e.g. ["ICU", "24/7 Pharmacy"]
       testPrices, // array of { testId: string, price: number, availabilityStatus: string }
     } = body;
@@ -83,6 +91,9 @@ export async function PUT(request: Request) {
         ...(bedStatsString !== undefined ? { bedStats: bedStatsString } : {}),
         ...(hospitalType ? { hospitalType } : {}),
         ...(establishedYear ? { establishedYear: parseInt(establishedYear.toString(), 10) } : {}),
+        ...(districtId ? { districtId } : {}),
+        ...(latitude !== undefined ? { latitude: latitude === '' || latitude === null ? null : parseFloat(latitude.toString()) } : {}),
+        ...(longitude !== undefined ? { longitude: longitude === '' || longitude === null ? null : parseFloat(longitude.toString()) } : {}),
       },
     });
 
@@ -131,6 +142,8 @@ export async function PUT(request: Request) {
         }
       }
     }
+
+    invalidateDashboardCache(hospitalId);
 
     return NextResponse.json({
       success: true,

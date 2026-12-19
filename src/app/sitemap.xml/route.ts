@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { FALLBACK_DOCTORS, FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
+import { getAllDistrictSlugs } from '@/lib/districtUtils';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600; // Cache on edge for 1 hour, auto refreshes on new requests
@@ -123,6 +124,17 @@ export async function GET() {
     <priority>0.8</priority>
   </url>`;
     }
+  }
+
+  // 5. Bangladesh 64 District Landing Pages (High Geo-Targeting SEO Priority)
+  const allDistricts = getAllDistrictSlugs();
+  for (const d of allDistricts) {
+    urls += `\n  <url>
+    <loc>${baseUrl}/districts/${d.slug}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.88</priority>
+  </url>`;
   }
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

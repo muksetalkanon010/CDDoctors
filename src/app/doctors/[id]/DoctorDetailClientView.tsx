@@ -100,20 +100,24 @@ function formatRelativeEnglishTime(dateString: string): string {
   try {
     const date = new Date(dateString);
     const now = new Date();
-    const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+    const diffInSeconds = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
 
-    if (diffInSeconds < 60) return 'now';
+    if (diffInSeconds < 60) return 'Just now';
     const diffInMinutes = Math.floor(diffInSeconds / 60);
-    if (diffInMinutes < 60) return `${diffInMinutes}m`;
-    const diffInHours = Math.floor(diffInSeconds / 60);
-    if (diffInHours < 24) return `${diffInHours}h`;
-    const diffInDays = Math.floor(diffInHours / 24);
-    if (diffInDays < 7) return `${diffInDays}d`;
+    if (diffInMinutes === 1) return '1 minute ago';
+    if (diffInMinutes < 60) return `${diffInMinutes} minutes ago`;
+    const diffInHours = Math.floor(diffInSeconds / 3600);
+    if (diffInHours === 1) return '1 hour ago';
+    if (diffInHours < 24) return `${diffInHours} hours ago`;
+    const diffInDays = Math.floor(diffInSeconds / 86400);
+    if (diffInDays === 1) return '1 day ago';
+    if (diffInDays < 7) return `${diffInDays} days ago`;
     const diffInWeeks = Math.floor(diffInDays / 7);
-    if (diffInWeeks < 52) return `${diffInWeeks}w`;
-    return `${Math.floor(diffInDays / 365)}y`;
+    if (diffInWeeks === 1) return '1 week ago';
+    if (diffInWeeks < 52) return `${diffInWeeks} weeks ago`;
+    return `${Math.floor(diffInDays / 365)} years ago`;
   } catch {
-    return '1d';
+    return '1 day ago';
   }
 }
 
@@ -1197,29 +1201,54 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
                 </button>
               </div>
 
-              {/* 4. Instagram Caption Line (Doctor real name + content + ... more / less) */}
-              <div className="px-4 pt-1 text-[13.5px] text-[#262626] leading-relaxed break-words">
-                <span className="font-bold text-[#262626] mr-1.5 cursor-pointer hover:underline inline">
-                  {authorName}
-                </span>
-                <span className="font-bold text-slate-900 inline">
-                  {isExpanded || !post.content || post.content.length <= 72
-                    ? post.content
-                    : `${post.content.slice(0, 72).trim()}...`}
-                </span>
-                {post.content && post.content.length > 72 && (
-                  <button
-                    type="button"
-                    onClick={() => setExpandedPosts((prev) => ({ ...prev, [post.id]: !prev[post.id] }))}
-                    className="text-[#737373] hover:text-[#262626] text-[13px] font-medium ml-1.5 cursor-pointer inline transition-colors"
-                  >
-                    {isExpanded ? 'less' : 'more'}
-                  </button>
-                )}
-              </div>
+              {/* 4. Instagram Caption Line (Inline 3rd line '... more' and 'less', hidden if <= 3 lines) */}
+              {(() => {
+                const contentLength = (post.content || '').length;
+                // 3 lines on mobile including author name is approx 115 characters
+                const isLong = contentLength > 115;
 
-              {/* 5. Instagram Relative Timestamp (e.g. 11 hours ago) */}
-              <div className="px-4 pt-1 pb-3 text-[11.5px] text-[#737373] font-normal">
+                return (
+                  <div className="px-4 pt-1 font-bengali">
+                    <div className="text-[13.5px] sm:text-[14px] leading-[1.6] text-slate-800 break-words transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]">
+                      <span className="font-bold text-slate-900 mr-2 cursor-pointer hover:underline inline">
+                        {authorName}
+                      </span>
+                      {!isExpanded && isLong ? (
+                        <>
+                          <span className="font-normal text-slate-700 inline">
+                            {post.content.slice(0, 95).trim()}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedPosts((prev) => ({ ...prev, [post.id]: true }))}
+                            className="text-slate-400 hover:text-slate-600 text-[11.5px] font-medium ml-1 cursor-pointer inline transition-colors active:scale-95"
+                          >
+                            ... more
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-normal text-slate-700 inline">
+                            {post.content}
+                          </span>
+                          {isLong && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedPosts((prev) => ({ ...prev, [post.id]: false }))}
+                              className="text-slate-400 hover:text-slate-600 text-[11.5px] font-medium ml-1.5 cursor-pointer inline transition-colors active:scale-95"
+                            >
+                              less
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* 5. Instagram Relative Timestamp */}
+              <div className="px-4 pt-1 pb-3 text-[11px] text-slate-400 font-medium tracking-tight">
                 {formatRelativeEnglishTime(post.createdAt)}
               </div>
             </article>
