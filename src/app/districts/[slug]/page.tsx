@@ -112,6 +112,9 @@ export default async function DistrictDetailPage({ params }: PageProps) {
     doctors = dbDoctors || [];
   } catch (err) {
     console.error('Error fetching doctors for district:', err);
+    if (district.nameEn === 'Chuadanga' || district.nameBn === 'চুয়াডাঙ্গা') {
+      doctors = FALLBACK_DOCTORS;
+    }
   }
 
   try {
@@ -132,21 +135,14 @@ export default async function DistrictDetailPage({ params }: PageProps) {
         _count: { select: { doctors: true } },
       },
       orderBy: [{ isFeatured: 'desc' }, { name: 'asc' }],
-    }).catch(() => []);
+    });
 
     hospitals = dbHospitals || [];
   } catch (err) {
     console.error('Error fetching hospitals for district:', err);
-  }
-
-  // Fallback doctors for Chuadanga if empty
-  if (doctors.length === 0 && (district.nameEn === 'Chuadanga' || district.nameBn === 'চুয়াডাঙ্গা')) {
-    doctors = FALLBACK_DOCTORS;
-  }
-
-  // Fallback hospitals for Chuadanga if empty
-  if (hospitals.length === 0 && (district.nameEn === 'Chuadanga' || district.nameBn === 'চুয়াডাঙ্গা')) {
-    hospitals = FALLBACK_HOSPITALS;
+    if (district.nameEn === 'Chuadanga' || district.nameBn === 'চুয়াডাঙ্গা') {
+      hospitals = FALLBACK_HOSPITALS;
+    }
   }
 
   // Schema.org Structured Data

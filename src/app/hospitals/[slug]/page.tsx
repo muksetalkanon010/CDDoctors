@@ -17,6 +17,7 @@ import {
 import HospitalInfoTabs from './HospitalInfoTabs';
 import DoctorCardItem from '@/components/DoctorCardItem';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 const DAYS_MAP = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -41,6 +42,7 @@ import { FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 
 export default async function HospitalProfilePage({ params }: PageProps) {
   let hospital: any = null;
+  let dbFailed = false;
 
   try {
     hospital = await db.hospital.findUnique({
@@ -60,7 +62,7 @@ export default async function HospitalProfilePage({ params }: PageProps) {
           },
         },
       },
-    }).catch(() => null);
+    });
 
     if (hospital) {
       // Also fetch doctors with approved chamber affiliations at this hospital
@@ -68,6 +70,7 @@ export default async function HospitalProfilePage({ params }: PageProps) {
         where: {
           hospitalId: hospital.id,
           approvalStatus: 'APPROVED',
+          doctor: { status: 'ACTIVE' },
         },
         include: {
           doctor: {
@@ -84,17 +87,18 @@ export default async function HospitalProfilePage({ params }: PageProps) {
       const doctorMap = new Map<string, any>();
       (hospital.doctors || []).forEach((doc: any) => doctorMap.set(doc.id, doc));
       affiliatedSchedules.forEach((sch: any) => {
-        if (sch.doctor && !doctorMap.has(sch.doctor.id)) {
+        if (sch.doctor && sch.doctor.status === 'ACTIVE' && !doctorMap.has(sch.doctor.id)) {
           doctorMap.set(sch.doctor.id, sch.doctor);
         }
       });
       hospital.doctors = Array.from(doctorMap.values());
     }
   } catch (err) {
+    dbFailed = true;
     console.error('Error fetching hospital by slug, using fallback:', err);
   }
 
-  if (!hospital) {
+  if (dbFailed && !hospital) {
     hospital = FALLBACK_HOSPITALS.find((h) => h.slug === params.slug) || null;
   }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 const FALLBACK_TELEMEDICINE_DOCTORS = [
   {
@@ -161,6 +162,7 @@ export async function GET(request: NextRequest) {
     const district = searchParams.get('district') || '';
 
     let doctors: any[] = [];
+    let dbFailed = false;
 
     try {
       const dbDocs = await db.doctor.findMany({
@@ -193,19 +195,13 @@ export async function GET(request: NextRequest) {
         }));
       }
     } catch (dbErr) {
+      dbFailed = true;
       console.warn('DB error fetching telemedicine doctors, using fallback:', dbErr);
     }
 
-    // Merge or fallback if few records in database
-    if (doctors.length === 0) {
+    // Only fall back to static doctors if the database query itself failed
+    if (dbFailed) {
       doctors = FALLBACK_TELEMEDICINE_DOCTORS;
-    } else {
-      // Append fallback if total is less than 3 for great user experience
-      if (doctors.length < 3) {
-        const existingIds = new Set(doctors.map(d => d.id));
-        const missingFallbacks = FALLBACK_TELEMEDICINE_DOCTORS.filter(f => !existingIds.has(f.id));
-        doctors = [...doctors, ...missingFallbacks];
-      }
     }
 
     // Apply Client Search Filter
@@ -224,11 +220,18 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      count: doctors.length,
-      doctors
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        count: doctors.length,
+        doctors,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      }
+    );
   } catch (error: any) {
     console.error('Error fetching telemedicine doctors:', error);
     return NextResponse.json({ success: false, error: 'Failed to fetch doctors' }, { status: 500 });

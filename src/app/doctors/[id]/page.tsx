@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 import DoctorDetailClientView from './DoctorDetailClientView';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 interface PageProps {

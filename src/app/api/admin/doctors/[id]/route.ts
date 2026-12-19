@@ -140,6 +140,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
 
     revalidatePath('/');
     revalidatePath('/doctors');
+    revalidatePath('/telemedicine');
     revalidatePath('/hospitals');
     revalidatePath('/districts');
 
@@ -174,6 +175,7 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
 
     revalidatePath('/');
     revalidatePath('/doctors');
+    revalidatePath('/telemedicine');
     revalidatePath('/hospitals');
     revalidatePath('/districts');
 

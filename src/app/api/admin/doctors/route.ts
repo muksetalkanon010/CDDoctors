@@ -155,6 +155,7 @@ export async function POST(request: Request) {
 
     revalidatePath('/');
     revalidatePath('/doctors');
+    revalidatePath('/telemedicine');
     revalidatePath('/hospitals');
     revalidatePath('/districts');
 
