@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import DonorRegistrationModal from '@/components/DonorRegistrationModal';
 import DistrictSelectDropdown from '@/components/DistrictSelectDropdown';
-import { FALLBACK_DONORS } from '@/lib/staticHospitalData';
 
 interface BloodDonor {
   id: string;
@@ -58,8 +57,8 @@ interface UserSessionInfo {
 }
 
 export default function BloodDonorDirectoryPage() {
-  const [donors, setDonors] = useState<BloodDonor[]>(FALLBACK_DONORS as any);
-  const [loading, setLoading] = useState(false);
+  const [donors, setDonors] = useState<BloodDonor[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedGroup, setSelectedGroup] = useState('All');
   const [selectedDistrict, setSelectedDistrict] = useState('সকল জেলা');
   const [selectedArea, setSelectedArea] = useState('All');
@@ -176,42 +175,16 @@ export default function BloodDonorDirectoryPage() {
       if (selectedArea !== 'All') params.set('area', selectedArea);
       if (searchQuery.trim() !== '') params.set('q', searchQuery.trim());
 
-      const res = await fetch(`/api/blood?${params.toString()}`);
+      const res = await fetch(`/api/blood?${params.toString()}`, { cache: 'no-store' });
       const data = await res.json();
-      if (data.success && data.donors && data.donors.length > 0) {
+      if (data.success && Array.isArray(data.donors)) {
         const sorted = [...data.donors].sort((a, b) => {
           if (a.availability === b.availability) return 0;
           return a.availability === 'available' ? -1 : 1;
         });
         setDonors(sorted);
       } else {
-        // Fallback filtering on client
-        const filtered = FALLBACK_DONORS.filter((donor) => {
-          if (selectedGroup !== 'All' && donor.bloodGroup !== selectedGroup) return false;
-          if (selectedDistrict && selectedDistrict !== 'সকল জেলা' && selectedDistrict !== 'All') {
-            const dLow = selectedDistrict.toLowerCase().replace(' জেলা', '').trim();
-            const matchDist = 
-              donor.address.toLowerCase().includes(dLow) || 
-              donor.area.toLowerCase().includes(dLow) ||
-              (dLow === 'চুয়াডাঙ্গা' && (donor.address.toLowerCase().includes('chuadanga') || donor.area.toLowerCase().includes('chuadanga')));
-            if (!matchDist) return false;
-          }
-          if (selectedArea !== 'All' && donor.area !== selectedArea) return false;
-          if (searchQuery.trim() !== '') {
-            const term = searchQuery.trim().toLowerCase();
-            return (
-              donor.fullName.toLowerCase().includes(term) ||
-              donor.address.toLowerCase().includes(term) ||
-              (donor.note && donor.note.toLowerCase().includes(term))
-            );
-          }
-          return true;
-        });
-        const sortedFallback = [...filtered].sort((a, b) => {
-          if (a.availability === b.availability) return 0;
-          return a.availability === 'available' ? -1 : 1;
-        });
-        setDonors(sortedFallback as any);
+        setDonors([]);
       }
     } catch (err) {
       console.error('Failed to fetch blood donors:', err);

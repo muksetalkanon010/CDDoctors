@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
@@ -67,6 +68,9 @@ export async function PATCH(
       data: updateData,
     });
 
+    revalidatePath('/');
+    revalidatePath('/blood');
+
     return NextResponse.json({ success: true, donor: updatedDonor });
   } catch (error: any) {
     if (error.message === 'UNAUTHORIZED' || error.message === 'FORBIDDEN') {
@@ -90,6 +94,9 @@ export async function DELETE(
     await db.bloodDonor.delete({
       where: { id: donorId },
     });
+
+    revalidatePath('/');
+    revalidatePath('/blood');
 
     return NextResponse.json({ success: true, message: 'Donor deleted successfully' });
   } catch (error: any) {

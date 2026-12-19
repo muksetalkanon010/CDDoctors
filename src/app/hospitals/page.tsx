@@ -40,7 +40,7 @@ export default async function HospitalsPage({ searchParams }: PageProps) {
   const session = await getSession().catch(() => null);
   const userDistrict = paramDistrict || session?.district || null;
 
-  let hospitals: any[] = FALLBACK_HOSPITALS;
+  let hospitals: any[] = [];
 
   try {
     const dbHospitals = await db.hospital.findMany({
@@ -53,13 +53,12 @@ export default async function HospitalsPage({ searchParams }: PageProps) {
         _count: { select: { doctors: true, departments: true, reviews: true } },
       },
       orderBy: [{ isFeatured: 'desc' }, { name: 'asc' }],
-    }).catch(() => []);
+    });
 
-    if (dbHospitals && dbHospitals.length > 0) {
-      hospitals = dbHospitals;
-    }
+    hospitals = dbHospitals || [];
   } catch (err) {
     console.error('Error fetching hospitals on Vercel, using fallback:', err);
+    hospitals = FALLBACK_HOSPITALS;
   }
 
   return (

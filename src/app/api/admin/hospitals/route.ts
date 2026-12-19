@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
@@ -129,6 +130,10 @@ export async function POST(request: Request) {
     } catch (e) {
       console.log('Audit log skipped');
     }
+
+    revalidatePath('/');
+    revalidatePath('/hospitals');
+    revalidatePath('/districts');
 
     return NextResponse.json({ hospital: newHospital });
   } catch (error: any) {

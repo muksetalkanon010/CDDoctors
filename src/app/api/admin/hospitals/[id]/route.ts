@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
+import { invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,6 +103,12 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       return updated;
     });
 
+    invalidateDashboardCache(params.id);
+    revalidatePath('/');
+    revalidatePath('/hospitals');
+    revalidatePath('/doctors');
+    revalidatePath('/districts');
+
     return NextResponse.json({ hospital });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Server Error' }, { status: 500 });
@@ -111,26 +119,33 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
   try {
     const user = await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN']);
 
-    await db.$transaction(async (tx) => {
-      await tx.hospitalFacility.deleteMany({ where: { hospitalId: params.id } });
-      await tx.doctorSchedule.deleteMany({ where: { doctor: { hospitalId: params.id } } });
-      await tx.doctor.deleteMany({ where: { hospitalId: params.id } });
-      await tx.department.deleteMany({ where: { hospitalId: params.id } });
-      await tx.appointment.deleteMany({ where: { hospitalId: params.id } });
-      await tx.review.deleteMany({ where: { hospitalId: params.id } });
+    // Single batch transaction = 1 DB round-trip instead of 8 sequential round-trips
+    await db.$transaction([
+      db.hospitalFacility.deleteMany({ where: { hospitalId: params.id } }),
+      db.doctorSchedule.deleteMany({ where: { OR: [{ hospitalId: params.id }, { doctor: { hospitalId: params.id } }] } }),
+      db.doctor.deleteMany({ where: { hospitalId: params.id } }),
+      db.department.deleteMany({ where: { hospitalId: params.id } }),
+      db.appointment.deleteMany({ where: { hospitalId: params.id } }),
+      db.review.deleteMany({ where: { hospitalId: params.id } }),
+      db.hospital.delete({ where: { id: params.id } }),
+    ]);
 
-      await tx.hospital.delete({
-        where: { id: params.id },
-      });
-
-      await tx.auditLog.create({
+    // Best-effort non-blocking audit log
+    db.auditLog
+      .create({
         data: {
           userId: user.userId,
           action: 'HOSPITAL_DELETED_BY_ADMIN',
           details: `Deleted hospital ID ${params.id}`,
         },
-      });
-    });
+      })
+      .catch(() => {});
+
+    invalidateDashboardCache(params.id);
+    revalidatePath('/');
+    revalidatePath('/hospitals');
+    revalidatePath('/doctors');
+    revalidatePath('/districts');
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

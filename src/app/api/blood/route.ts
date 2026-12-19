@@ -3,6 +3,9 @@ import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { FALLBACK_DONORS } from '@/lib/staticHospitalData';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -16,6 +19,7 @@ export async function GET(request: Request) {
     const isAuthenticated = Boolean(session);
 
     let donors: any[] = [];
+    let dbFailed = false;
 
     try {
       const whereClause: any = {
@@ -80,14 +84,16 @@ export async function GET(request: Request) {
           { availability: 'asc' },
           { createdAt: 'desc' },
         ],
-      }).catch(() => []);
+      });
 
       donors = dbDonors || [];
     } catch (err) {
+      dbFailed = true;
       console.error('Error querying blood donors from DB:', err);
     }
 
-    if (donors.length === 0) {
+    // Only fall back to static donors if the database query itself failed
+    if (dbFailed) {
       donors = FALLBACK_DONORS.filter((donor) => {
         if (bloodGroup && bloodGroup !== 'All' && donor.bloodGroup !== bloodGroup) return false;
         if (area && area !== 'All' && donor.area !== area) return false;
@@ -128,12 +134,19 @@ export async function GET(request: Request) {
       }
     });
 
-    return NextResponse.json({ 
-      success: true, 
-      count: processedDonors.length, 
-      isAuthenticated,
-      donors: processedDonors 
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        count: processedDonors.length,
+        isAuthenticated,
+        donors: processedDonors,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      }
+    );
   } catch (error: any) {
     return NextResponse.json(
       { error: error.message || 'Failed to fetch blood donors' },

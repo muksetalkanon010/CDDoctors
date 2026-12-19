@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
@@ -151,6 +152,11 @@ export async function POST(request: Request) {
 
       createdDoctors.push(doctor);
     }
+
+    revalidatePath('/');
+    revalidatePath('/doctors');
+    revalidatePath('/hospitals');
+    revalidatePath('/districts');
 
     return NextResponse.json({ success: true, count: createdDoctors.length, doctors: createdDoctors });
   } catch (error: any) {

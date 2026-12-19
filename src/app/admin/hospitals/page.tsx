@@ -137,18 +137,24 @@ export default function AdminHospitalsPage() {
 
   const handleDelete = async () => {
     if (!deletingHospital) return;
+    const target = deletingHospital;
+    const previousHospitals = hospitals;
+
+    // Instant Optimistic UI Update
+    setDeletingHospital(null);
+    setHospitals((prev) => prev.filter((h) => h.id !== target.id));
+
     try {
-      const res = await fetch(`/api/admin/hospitals/${deletingHospital.id}`, {
+      const res = await fetch(`/api/admin/hospitals/${target.id}`, {
         method: 'DELETE',
       });
-      if (res.ok) {
-        setDeletingHospital(null);
-        fetchHospitals();
-      } else {
-        const data = await res.json();
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setHospitals(previousHospitals);
         alert(data.error || 'Failed to delete hospital');
       }
     } catch (err) {
+      setHospitals(previousHospitals);
       alert('Delete failed');
     }
   };

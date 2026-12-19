@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
@@ -137,6 +138,11 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       console.log('Audit log skipped');
     }
 
+    revalidatePath('/');
+    revalidatePath('/doctors');
+    revalidatePath('/hospitals');
+    revalidatePath('/districts');
+
     return NextResponse.json({ success: true, doctor });
   } catch (error: any) {
     console.error('Error updating doctor:', error);
@@ -148,37 +154,34 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
   try {
     const user = await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN']);
 
-    const existingDoctor = await db.doctor.findUnique({
-      where: { id: params.id },
-    });
+    // Single batch transaction = 1 DB round-trip
+    await db.$transaction([
+      db.doctorSchedule.deleteMany({ where: { doctorId: params.id } }),
+      db.appointment.deleteMany({ where: { doctorId: params.id } }),
+      db.review.deleteMany({ where: { doctorId: params.id } }),
+      db.doctor.delete({ where: { id: params.id } }),
+    ]);
 
-    if (!existingDoctor) {
-      return NextResponse.json({ 
-        error: 'Doctor record not found or already deleted. Please refresh the page.' 
-      }, { status: 404 });
-    }
+    db.auditLog
+      .create({
+        data: {
+          userId: user.userId,
+          action: 'DOCTOR_DELETED_BY_ADMIN',
+          details: `Deleted doctor ID ${params.id}`,
+        },
+      })
+      .catch(() => {});
 
-    await db.$transaction(async (tx) => {
-      await tx.doctorSchedule.deleteMany({ where: { doctorId: params.id } });
-      await tx.appointment.deleteMany({ where: { doctorId: params.id } });
-      await tx.review.deleteMany({ where: { doctorId: params.id } });
-      await tx.doctor.delete({ where: { id: params.id } });
-
-      try {
-        await tx.auditLog.create({
-          data: {
-            userId: user.userId,
-            action: 'DOCTOR_DELETED_BY_ADMIN',
-            details: `Deleted doctor ID ${params.id}`,
-          },
-        });
-      } catch (e) {
-        console.log('Audit log skipped');
-      }
-    });
+    revalidatePath('/');
+    revalidatePath('/doctors');
+    revalidatePath('/hospitals');
+    revalidatePath('/districts');
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
+    if (error?.code === 'P2025') {
+      return NextResponse.json({ error: 'Doctor record not found or already deleted.' }, { status: 404 });
+    }
     console.error('Error deleting doctor:', error);
     return NextResponse.json({ error: error.message || 'Server error while deleting doctor.' }, { status: 500 });
   }

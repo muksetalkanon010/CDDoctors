@@ -4,6 +4,7 @@ import { getSession } from '@/lib/auth';
 import { FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 import DoctorsClientView from './DoctorsClientView';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export const metadata: Metadata = {
@@ -55,15 +56,11 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
         schedules: true,
       },
       orderBy: { experienceYears: 'desc' },
-    }).catch(() => []);
+    });
 
     doctors = dbDoctors || [];
   } catch (err) {
     console.error('Error fetching doctors:', err);
-  }
-
-  // Use fallback doctors if database has none
-  if (doctors.length === 0) {
     doctors = FALLBACK_DOCTORS;
   }
 

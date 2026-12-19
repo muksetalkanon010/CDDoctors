@@ -121,8 +121,10 @@ export default function AdminBloodDonorsPage() {
     fetchDonors();
   };
 
-  // Status Change Actions
+  // Status Change Actions (Optimistic)
   const handleUpdateStatus = async (id: string, newStatus: 'approved' | 'rejected') => {
+    const previousDonors = donors;
+    setDonors((prev) => prev.map((d) => (d.id === id ? { ...d, status: newStatus } : d)));
     try {
       const res = await fetch(`/api/admin/blood/${id}`, {
         method: 'PATCH',
@@ -130,42 +132,74 @@ export default function AdminBloodDonorsPage() {
         body: JSON.stringify({ status: newStatus }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (!data.success) {
+        setDonors(previousDonors);
+      } else {
+        // Refresh counts silently
         fetchDonors();
       }
     } catch (err) {
+      setDonors(previousDonors);
       console.error('Error updating donor status:', err);
     }
   };
 
-  // Availability Toggle Action
+  // Availability Toggle Action (Optimistic)
   const handleToggleAvailability = async (id: string, currentAvailability: string) => {
+    const newAvail = currentAvailability === 'available' ? 'unavailable' : 'available';
+    const previousDonors = donors;
+    setDonors((prev) => prev.map((d) => (d.id === id ? { ...d, availability: newAvail } : d)));
     try {
-      const newAvail = currentAvailability === 'available' ? 'unavailable' : 'available';
       const res = await fetch(`/api/admin/blood/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ availability: newAvail }),
       });
       const data = await res.json();
-      if (data.success) {
-        fetchDonors();
+      if (!data.success) {
+        setDonors(previousDonors);
       }
     } catch (err) {
+      setDonors(previousDonors);
       console.error('Error toggling availability:', err);
     }
   };
 
-  // Delete Action
+  // Delete Action (Instant Optimistic)
   const handleDeleteDonor = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this donor record?')) return;
+    const targetDonor = donors.find((d) => d.id === id);
+    const previousDonors = donors;
+    const previousStats = stats;
+
+    setDonors((prev) => prev.filter((d) => d.id !== id));
+    if (targetDonor) {
+      setStats((prev) => ({
+        total: Math.max(0, prev.total - 1),
+        pending: targetDonor.status === 'pending' ? Math.max(0, prev.pending - 1) : prev.pending,
+        approved: targetDonor.status === 'approved' ? Math.max(0, prev.approved - 1) : prev.approved,
+        available:
+          targetDonor.status === 'approved' && targetDonor.availability === 'available'
+            ? Math.max(0, prev.available - 1)
+            : prev.available,
+        unavailable:
+          targetDonor.status === 'approved' && targetDonor.availability === 'unavailable'
+            ? Math.max(0, prev.unavailable - 1)
+            : prev.unavailable,
+      }));
+    }
+
     try {
       const res = await fetch(`/api/admin/blood/${id}`, { method: 'DELETE' });
       const data = await res.json();
-      if (data.success) {
-        fetchDonors();
+      if (!data.success) {
+        setDonors(previousDonors);
+        setStats(previousStats);
+        alert(data.error || 'Failed to delete donor.');
       }
     } catch (err) {
+      setDonors(previousDonors);
+      setStats(previousStats);
       console.error('Error deleting donor:', err);
     }
   };

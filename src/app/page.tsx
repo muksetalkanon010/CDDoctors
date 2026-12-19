@@ -11,15 +11,16 @@ import PatientSignupBanner from '@/components/PatientSignupBanner';
 import HomeCategoryGrid from '@/components/HomeCategoryGrid';
 import { FALLBACK_HOSPITALS, FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default async function HomePage() {
   const session = await getSession().catch(() => null);
   const userDistrict = session?.district || null;
-  let registeredHospitals: any[] = FALLBACK_HOSPITALS;
-  let registeredDoctors: any[] = FALLBACK_DOCTORS;
-  let doctorCount = 30;
-  let bloodDonorCount = 12;
+  let registeredHospitals: any[] = [];
+  let registeredDoctors: any[] = [];
+  let doctorCount = 0;
+  let bloodDonorCount = 0;
 
   try {
     const [hospitals, doctors, dCount, bCount] = await Promise.all([
@@ -41,7 +42,7 @@ export default async function HomePage() {
           _count: { select: { doctors: true } },
         },
         orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
-      }).catch(() => []),
+      }),
       db.doctor.findMany({
         where: {
           status: 'ACTIVE',
@@ -61,21 +62,21 @@ export default async function HomePage() {
           schedules: true,
         },
         orderBy: { experienceYears: 'desc' },
-      }).catch(() => []),
-      db.doctor.count().catch(() => 30),
-      db.bloodDonor.count().catch(() => 12),
+      }),
+      db.doctor.count(),
+      db.bloodDonor.count({ where: { status: 'approved' } }),
     ]);
 
-    if (hospitals && hospitals.length > 0) {
-      registeredHospitals = hospitals;
-    }
-    if (doctors && doctors.length > 0) {
-      registeredDoctors = doctors;
-    }
-    if (dCount && dCount > 0) doctorCount = dCount;
-    if (bCount && bCount > 0) bloodDonorCount = bCount;
+    registeredHospitals = hospitals || [];
+    registeredDoctors = doctors || [];
+    doctorCount = dCount;
+    bloodDonorCount = bCount;
   } catch (err) {
     console.error('Error fetching homepage data, using static fallback:', err);
+    registeredHospitals = FALLBACK_HOSPITALS;
+    registeredDoctors = FALLBACK_DOCTORS;
+    doctorCount = FALLBACK_DOCTORS.length;
+    bloodDonorCount = 12;
   }
 
   return (

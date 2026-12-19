@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
@@ -102,6 +105,9 @@ export async function POST(request: Request) {
         approvedAt: status === 'approved' || !status ? new Date() : null,
       },
     });
+
+    revalidatePath('/');
+    revalidatePath('/blood');
 
     return NextResponse.json({ success: true, donor: newDonor });
   } catch (error: any) {

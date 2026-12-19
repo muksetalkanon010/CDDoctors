@@ -199,15 +199,24 @@ export default function AdminDoctorsPage() {
 
   const handleDelete = async () => {
     if (!deletingDoctor) return;
+    const target = deletingDoctor;
+    const previousDoctors = doctors;
+
+    // Instant Optimistic UI Update
+    setDeletingDoctor(null);
+    setDoctors((prev) => prev.filter((d) => d.id !== target.id));
+
     try {
-      const res = await fetch(`/api/admin/doctors/${deletingDoctor.id}`, {
+      const res = await fetch(`/api/admin/doctors/${target.id}`, {
         method: 'DELETE',
       });
-      if (res.ok) {
-        setDeletingDoctor(null);
-        fetchData();
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setDoctors(previousDoctors);
+        alert(data.error || 'Failed to delete doctor');
       }
     } catch (err) {
+      setDoctors(previousDoctors);
       alert('Delete failed');
     }
   };
