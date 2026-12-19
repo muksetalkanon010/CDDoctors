@@ -143,7 +143,7 @@ export async function parsePrescriptionWithAi(
   // Strip prefix if user passed data:image/png;base64,...
   const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
   const genAI = new GoogleGenerativeAI(apiKey);
-  const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+  const candidateModels = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-3.5-flash'];
 
   let responseText = '';
   let lastError: any = null;
