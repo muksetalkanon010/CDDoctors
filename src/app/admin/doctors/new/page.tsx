@@ -24,6 +24,7 @@ import {
   Clock
 } from 'lucide-react';
 import DoctorCardItem from '@/components/DoctorCardItem';
+import { compressImageFile } from '@/lib/imageCompress';
 
 const WEEK_DAYS = [
   { id: 6, short: 'Sat', bn: 'শনি' },
@@ -157,30 +158,26 @@ function CreateDoctorForm() {
     setFormData({ ...formData, [name]: value });
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (reader.result) {
-        setFormData((prev) => ({ ...prev, photoUrl: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, { maxDim: 800, initialQuality: 0.84, maxBase64Bytes: 250_000 });
+      setFormData((prev) => ({ ...prev, photoUrl: compressed }));
+    } catch (err: any) {
+      setError(err?.message || 'Failed to process avatar image.');
+    }
   };
 
-  const handlePosterUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (reader.result) {
-        setFormData((prev) => ({ ...prev, posterUrl: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, { maxDim: 1280, initialQuality: 0.82, maxBase64Bytes: 450_000 });
+      setFormData((prev) => ({ ...prev, posterUrl: compressed }));
+    } catch (err: any) {
+      setError(err?.message || 'Failed to process poster image.');
+    }
   };
 
   const addPresetDisease = (disease: string) => {

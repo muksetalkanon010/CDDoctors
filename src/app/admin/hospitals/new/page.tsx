@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ALL_BD_DISTRICTS } from '@/components/CustomLocationSelector';
+import { compressImageFile } from '@/lib/imageCompress';
 import { 
   ArrowLeft, 
   Building2, 
@@ -75,57 +76,17 @@ export default function CreateHospitalPage() {
     }
   };
 
-  const compressHospitalImage = (file: File, maxDim: number, quality: number): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Failed to read image'));
-      reader.onload = (ev) => {
-        const raw = ev.target?.result as string;
-        if (!raw) {
-          reject(new Error('Empty image'));
-          return;
-        }
-        const img = new Image();
-        img.onerror = () => resolve(raw);
-        img.onload = () => {
-          try {
-            let { width, height } = img;
-            if (width > maxDim || height > maxDim) {
-              const scale = Math.min(maxDim / width, maxDim / height);
-              width = Math.round(width * scale);
-              height = Math.round(height * scale);
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-              resolve(raw);
-              return;
-            }
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', quality));
-          } catch {
-            resolve(raw);
-          }
-        };
-        img.src = raw;
-      };
-      reader.readAsDataURL(file);
-    });
-  };
-
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'logoUrl' | 'coverUrl') => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const compressed =
         field === 'logoUrl'
-          ? await compressHospitalImage(file, 600, 0.84)
-          : await compressHospitalImage(file, 1440, 0.82);
+          ? await compressImageFile(file, { maxDim: 512, initialQuality: 0.82, maxBase64Bytes: 180_000 })
+          : await compressImageFile(file, { maxDim: 1280, initialQuality: 0.8, maxBase64Bytes: 450_000 });
       setFormData((prev) => ({ ...prev, [field]: compressed }));
-    } catch {
-      setError('Failed to process uploaded image.');
+    } catch (err: any) {
+      setError(err?.message || 'Failed to process uploaded image.');
     }
   };
 
