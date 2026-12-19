@@ -56,52 +56,53 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       coverUrl,
     } = body;
 
-    const hospital = await db.$transaction(async (tx) => {
-      const updated = await tx.hospital.update({
-        where: { id: params.id },
-        data: {
-          name,
-          hospitalType,
-          address,
-          phone,
-          emergencyPhone,
-          email,
-          website,
-          googleMapUrl: googleMapUrl !== undefined ? googleMapUrl : undefined,
-          licenseNumber,
-          description,
-          logoUrl: logoUrl !== undefined ? logoUrl : undefined,
-          coverUrl: coverUrl !== undefined ? coverUrl : undefined,
-          status,
-          isFeatured: Boolean(isFeatured),
-        },
-      });
+    const hospital = await db.hospital.update({
+      where: { id: params.id },
+      data: {
+        name,
+        hospitalType,
+        address,
+        phone,
+        emergencyPhone,
+        email,
+        website,
+        googleMapUrl: googleMapUrl !== undefined ? googleMapUrl : undefined,
+        licenseNumber,
+        description,
+        logoUrl: logoUrl !== undefined ? logoUrl : undefined,
+        coverUrl: coverUrl !== undefined ? coverUrl : undefined,
+        status,
+        isFeatured: Boolean(isFeatured),
+      },
+    });
 
-      if (facilitiesText !== undefined) {
-        await tx.hospitalFacility.deleteMany({ where: { hospitalId: params.id } });
-        const facs = facilitiesText.split(',').map((s: string) => s.trim()).filter(Boolean);
-        for (const f of facs) {
-          await tx.hospitalFacility.create({
-            data: {
-              hospitalId: params.id,
-              facilityName: f,
-              isAvailable: true,
-            },
-          });
-        }
+    if (facilitiesText !== undefined) {
+      await db.hospitalFacility.deleteMany({ where: { hospitalId: params.id } });
+      const facs = String(facilitiesText)
+        .split(',')
+        .map((s: string) => s.trim())
+        .filter(Boolean);
+      if (facs.length > 0) {
+        await db.hospitalFacility.createMany({
+          data: facs.map((f: string) => ({
+            hospitalId: params.id,
+            facilityName: f,
+            isAvailable: true,
+          })),
+        });
       }
+    }
 
-      await tx.auditLog.create({
+    db.auditLog
+      .create({
         data: {
           userId: user.userId,
           hospitalId: params.id,
           action: 'HOSPITAL_UPDATED_BY_ADMIN',
           details: `Updated hospital profile/cover photos and details for ${name}.`,
         },
-      });
-
-      return updated;
-    });
+      })
+      .catch(() => {});
 
     invalidateDashboardCache(params.id);
     revalidatePath('/');
@@ -111,6 +112,12 @@ export async function PUT(request: Request, { params }: { params: { id: string }
 
     return NextResponse.json({ hospital });
   } catch (error: any) {
+    if (error?.message === 'UNAUTHORIZED') {
+      return NextResponse.json({ error: 'Unauthorized. Please log in at /admin/login.' }, { status: 401 });
+    }
+    if (error?.message === 'FORBIDDEN') {
+      return NextResponse.json({ error: 'Forbidden. Admin access required.' }, { status: 403 });
+    }
     return NextResponse.json({ error: error.message || 'Server Error' }, { status: 500 });
   }
 }
