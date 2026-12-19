@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import '@/app/globals.css';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { 
   LayoutDashboard, 
   Building2, 
@@ -26,7 +26,21 @@ import AdminChangePasswordModal from '@/components/admin/AdminChangePasswordModa
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+
+  useEffect(() => {
+    if (pathname === '/admin/login') return;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        const role = data?.user?.role;
+        if (!data?.authenticated || (role !== 'SUPER_ADMIN' && role !== 'OWNER_ADMIN')) {
+          router.replace('/admin/login');
+        }
+      })
+      .catch(() => null);
+  }, [pathname, router]);
 
   // If on login page, render full width without sidebar
   if (pathname === '/admin/login') {

@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { db } from '@/lib/db';
+import { getSession } from '@/lib/auth';
 import { 
   Building2, 
   UserPlus, 
@@ -23,6 +24,11 @@ import {
 export const revalidate = 0;
 
 export default async function AdminDashboardPage() {
+  const session = await getSession().catch(() => null);
+  const roleLabel =
+    session?.role === 'OWNER_ADMIN'
+      ? 'Owner Admin'
+      : 'Super Admin';
   let totalHospitals = 5;
   let totalDoctors = 30;
   let totalAppointments = 0;
@@ -74,7 +80,7 @@ export default async function AdminDashboardPage() {
               </div>
               <div>
                 <h1 className="text-xl sm:text-2xl font-black text-nuvicaNavy-900 tracking-tight leading-tight">
-                  Welcome Back, Admin
+                  Welcome Back, {roleLabel}
                 </h1>
                 <p className="text-[11px] text-slate-400 font-semibold mt-0.5">
                   {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
@@ -83,7 +89,7 @@ export default async function AdminDashboardPage() {
             </div>
 
             <p className="text-xs sm:text-sm text-slate-500 font-medium max-w-lg leading-relaxed">
-              Manage Chuadanga District hospitals, doctor profiles, schedules & patient appointments from one place.
+              Manage all Bangladesh hospitals, doctor profiles, schedules & patient appointments from one place.
             </p>
 
             {/* Live Status Chips */}
