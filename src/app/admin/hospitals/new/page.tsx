@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ALL_BD_DISTRICTS } from '@/components/CustomLocationSelector';
 import { 
   ArrowLeft, 
   Building2, 
@@ -36,6 +37,7 @@ export default function CreateHospitalPage() {
   const [formData, setFormData] = useState({
     name: '',
     hospitalType: 'Private Hospital',
+    districtName: 'চুয়াডাঙ্গা',
     address: '',
     phone: '',
     emergencyPhone: '',
@@ -50,6 +52,18 @@ export default function CreateHospitalPage() {
     logoUrl: '',
     coverUrl: '',
   });
+
+  useEffect(() => {
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        const role = data?.user?.role;
+        if (!data?.authenticated || (role !== 'SUPER_ADMIN' && role !== 'OWNER_ADMIN')) {
+          router.replace('/admin/login');
+        }
+      })
+      .catch(() => null);
+  }, [router]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value, type } = e.target;
@@ -139,11 +153,11 @@ export default function CreateHospitalPage() {
             </Link>
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-3">
               <Building2 className="w-8 h-8 text-sky-400 shrink-0" />
-              <span>Add New Hospital — Chuadanga District</span>
+              <span>Add New Hospital</span>
             </h1>
             <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-300">
               <span className="inline-flex items-center gap-1 bg-sky-500/20 text-sky-300 px-2.5 py-0.5 rounded-md font-bold border border-sky-500/30">
-                <MapPin className="w-3 h-3" /> Chuadanga District Scope
+                <MapPin className="w-3 h-3" /> {formData.districtName} District
               </span>
               <span className="inline-flex items-center gap-1 bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-md font-bold text-[10px]">
                 ● NEW RECORD CREATION
@@ -334,11 +348,19 @@ export default function CreateHospitalPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-700">District Scope</label>
-                  <div className="bg-slate-100 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-extrabold text-slate-800 flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-sky-600" />
-                    Chuadanga District (Fixed Scope)
-                  </div>
+                  <label className="block text-xs font-bold text-slate-700">District *</label>
+                  <select
+                    name="districtName"
+                    value={formData.districtName}
+                    onChange={handleInputChange}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 cursor-pointer"
+                  >
+                    {ALL_BD_DISTRICTS.map((dist) => (
+                      <option key={dist} value={dist}>
+                        {dist}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -397,7 +419,7 @@ export default function CreateHospitalPage() {
                   </h3>
                 </div>
                 <span className="text-xs font-bold text-slate-500 bg-sky-50 text-sky-700 px-3 py-1 rounded-full border border-sky-100">
-                  Chuadanga District
+                  {formData.districtName}
                 </span>
               </div>
 
@@ -406,7 +428,7 @@ export default function CreateHospitalPage() {
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
-                      <MapPin className="w-4 h-4 text-sky-600" /> Chuadanga Physical Address *
+                      <MapPin className="w-4 h-4 text-sky-600" /> Physical Address *
                     </span>
                     <span className="text-[11px] text-slate-400 font-normal">Full Street / Landmark Address</span>
                   </label>

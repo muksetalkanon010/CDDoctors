@@ -10,16 +10,15 @@ export async function GET(request: Request) {
     const query = searchParams.get('q') || '';
 
     const hospitals = await db.hospital.findMany({
-      where: {
-        district: { slug: 'chuadanga' },
-        OR: query
-          ? [
+      where: query
+        ? {
+            OR: [
               { name: { contains: query } },
               { address: { contains: query } },
               { licenseNumber: { contains: query } },
-            ]
-          : undefined,
-      },
+            ],
+          }
+        : undefined,
       include: {
         district: true,
         facilities: true,
@@ -43,6 +42,8 @@ export async function POST(request: Request) {
     const {
       name,
       hospitalType,
+      districtId,
+      districtName,
       address,
       phone,
       emergencyPhone,
@@ -63,14 +64,50 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Hospital Name, Address, and Contact Phone are required.' }, { status: 400 });
     }
 
-    // Default to Chuadanga District
-    let dist = await db.district.findUnique({ where: { slug: 'chuadanga' } });
+    // Resolve District dynamically (supports all 64 districts of Bangladesh)
+    let dist: any = null;
+    if (districtId) {
+      dist = await db.district.findUnique({ where: { id: districtId } });
+    }
+    if (!dist && districtName && typeof districtName === 'string') {
+      const cleanName = districtName.trim();
+      const slugCandidate = cleanName.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-');
+      dist = await db.district.findFirst({
+        where: {
+          OR: [
+            { nameBn: cleanName },
+            { nameEn: { equals: cleanName, mode: 'insensitive' } },
+            ...(slugCandidate ? [{ slug: slugCandidate }] : []),
+          ],
+        },
+      });
+      if (!dist) {
+        let fallbackDiv = await db.division.findFirst();
+        if (!fallbackDiv) {
+          fallbackDiv = await db.division.create({
+            data: { nameEn: 'Bangladesh', nameBn: 'বাংলাদেশ', slug: 'bangladesh' },
+          });
+        }
+        const newSlug = slugCandidate || `district-${Date.now()}`;
+        dist = await db.district.create({
+          data: {
+            divisionId: fallbackDiv.id,
+            nameEn: cleanName,
+            nameBn: cleanName,
+            slug: newSlug,
+          },
+        });
+      }
+    }
     if (!dist) {
-      dist = await db.district.findFirst({ where: { nameEn: 'Chuadanga' } });
+      dist = await db.district.findUnique({ where: { slug: 'chuadanga' } });
+    }
+    if (!dist) {
+      dist = await db.district.findFirst();
     }
 
     if (!dist) {
-      return NextResponse.json({ error: 'Chuadanga District location record not found.' }, { status: 500 });
+      return NextResponse.json({ error: 'District location record not found.' }, { status: 500 });
     }
 
     // Auto-generate unique slug
@@ -124,7 +161,7 @@ export async function POST(request: Request) {
         data: {
           action: 'CREATE_HOSPITAL',
           hospitalId: newHospital.id,
-          details: `Created hospital ${name} with logo and cover photo in Chuadanga District.`,
+          details: `Created hospital ${name} in ${dist.nameBn || dist.nameEn}.`,
         },
       });
     } catch (e) {
@@ -137,6 +174,18 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ hospital: newHospital });
   } catch (error: any) {
+    if (error?.message === 'UNAUTHORIZED') {
+      return NextResponse.json(
+        { error: 'Please log in as Super Admin or Owner Admin at /admin/login to create a hospital.' },
+        { status: 401 }
+      );
+    }
+    if (error?.message === 'FORBIDDEN') {
+      return NextResponse.json(
+        { error: 'Only Super Admin / Owner Admin can create new hospitals. Please log in at /admin/login.' },
+        { status: 403 }
+      );
+    }
     console.error('Error creating hospital:', error);
     return NextResponse.json({ error: error.message || 'Failed to create hospital record' }, { status: 500 });
   }
