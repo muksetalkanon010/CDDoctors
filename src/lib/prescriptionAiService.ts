@@ -143,7 +143,7 @@ export async function parsePrescriptionWithAi(
   // Strip prefix if user passed data:image/png;base64,...
   const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
   const genAI = new GoogleGenerativeAI(apiKey);
-  const candidateModels = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-3.5-flash'];
+  const candidateModels = ['gemini-3-flash-preview', 'gemini-flash-lite-latest'];
 
   let responseText = '';
   let lastError: any = null;
@@ -167,7 +167,7 @@ export async function parsePrescriptionWithAi(
       };
 
       const result = await model.generateContent([
-        'Carefully read this Bangladeshi medical prescription image and return strict JSON with the exact doctorName, hospitalName, patientName, consultationDate, diagnosis, and medicines written on it. Do not invent any field.',
+        'Carefully inspect the entire prescription image (even if it is a full-page photo with header, patient info, and Rx/medicine list on the right or center). Extract the exact doctorName, hospitalName, patientName, consultationDate, diagnosis, and all handwritten or printed medicines (Tab/Cap/Syp/Inj/Drops) with dosages and durations as strict JSON. Do not invent any field.',
         imagePart,
       ]);
 

@@ -51,6 +51,7 @@ export default function PrescriptionScannerPage() {
   const [extractedData, setExtractedData] = useState<ScanResultData | null>(null);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [successSaved, setSuccessSaved] = useState(false);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
   const compressPrescriptionImage = (file: File): Promise<{ base64: string; mimeType: string }> => {
     return new Promise((resolve, reject) => {
@@ -70,7 +71,7 @@ export default function PrescriptionScannerPage() {
         };
         img.onload = () => {
           try {
-            const maxDim = 1600;
+            const maxDim = 2048;
             let { width, height } = img;
             if (width > maxDim || height > maxDim) {
               const scale = Math.min(maxDim / width, maxDim / height);
@@ -87,7 +88,7 @@ export default function PrescriptionScannerPage() {
               return;
             }
             ctx.drawImage(img, 0, 0, width, height);
-            const compressed = canvas.toDataURL('image/jpeg', 0.82);
+            const compressed = canvas.toDataURL('image/jpeg', 0.86);
             resolve({ base64: compressed, mimeType: 'image/jpeg' });
           } catch {
             resolve({ base64: rawDataUrl, mimeType: file.type || 'image/jpeg' });
@@ -106,7 +107,7 @@ export default function PrescriptionScannerPage() {
       setSelectedImage(base64);
       runScan(base64, finalMime);
     } catch {
-      alert('ছবিটি লোড করা যায়নি। অনুগ্রহ করে অন্য একটি ছবি দিন।');
+      setNoticeMessage('ছবিটি লোড করা যায়নি। অনুগ্রহ করে অন্য একটি ছবি দিন।');
     }
   };
 
@@ -155,11 +156,11 @@ export default function PrescriptionScannerPage() {
             : res.status === 504
               ? 'সার্ভার থেকে উত্তর আসতে বেশি সময় লাগছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
               : data?.error || `প্রেসক্রিপশন স্ক্যান করতে সমস্যা হয়েছে (Code: ${res.status})।`;
-        alert(errorMessage);
+        setNoticeMessage(errorMessage);
       }
     } catch (err) {
       console.error('Scan failed:', err);
-      alert('সার্ভারে যোগাযোগ করতে ব্যর্থ হয়েছে। ইন্টারনেট সংযোগ চেক করুন।');
+      setNoticeMessage('সার্ভারে যোগাযোগ করতে ব্যর্থ হয়েছে। ইন্টারনেট সংযোগ চেক করুন।');
     } finally {
       setIsScanning(false);
     }
@@ -216,7 +217,7 @@ export default function PrescriptionScannerPage() {
       }, 1200);
     } catch (err) {
       console.error('Save failed:', err);
-      alert('রুটিন সংরক্ষণ করতে সমস্যা হয়েছে।');
+      setNoticeMessage('রুটিন সংরক্ষণ করতে সমস্যা হয়েছে।');
     } finally {
       setSavingSchedule(false);
     }
@@ -454,6 +455,41 @@ export default function PrescriptionScannerPage() {
         )}
 
       </div>
+
+      {/* Custom CD Doctors Notice Modal (Replaces browser alert) */}
+      {noticeMessage && (
+        <div
+          className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-slate-950/60 animate-modal-backdrop"
+          onClick={() => setNoticeMessage(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-3xl border border-slate-200/90 shadow-2xl p-6 space-y-4 animate-modal-spring"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900">CD Doctors</h3>
+                <p className="text-[11px] font-bold text-slate-400">Prescription Scanner</p>
+              </div>
+            </div>
+
+            <p className="text-sm font-medium text-slate-700 leading-relaxed">
+              {noticeMessage}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setNoticeMessage(null)}
+              className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white text-sm font-black shadow-sm cursor-pointer"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
