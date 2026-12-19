@@ -407,8 +407,9 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
   // Doctor Navigation & Community States
   const [activeTab, setActiveTab] = useState<'DETAILS' | 'TELEMEDICINE' | 'POSTS'>('DETAILS');
   const [posts, setPosts] = useState<DoctorPostItem[]>([]);
+  const [postsLoaded, setPostsLoaded] = useState(false);
   const [loadingPosts, setLoadingPosts] = useState(false);
-  const [followersCount, setFollowersCount] = useState<number>(doctor.followersCount || 3179);
+  const [followersCount, setFollowersCount] = useState<number>(doctor.followersCount ?? 0);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -521,15 +522,6 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
         }
       })
       .catch(() => setIsLoggedIn(false));
-
-    try {
-      const savedFollow = localStorage.getItem(`cddoctor_followed_${doctor.id}`);
-      if (savedFollow === 'true') {
-        setIsFollowing(true);
-      }
-    } catch (e) {
-      // Ignore
-    }
   }, [doctor.id]);
 
   // Fetch published posts and follower count
@@ -538,15 +530,21 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
     async function loadDoctorPosts() {
       try {
         setLoadingPosts(true);
-        const res = await fetch(`/api/doctor/posts?doctorId=${doctor.id || doctor.slug}`);
+        const res = await fetch(`/api/doctor/posts?doctorId=${doctor.id || doctor.slug}`, {
+          cache: 'no-store',
+        });
         if (!res.ok) return;
         const data = await res.json();
         if (data.success && isMounted) {
           if (data.followersCount !== undefined) {
             setFollowersCount(data.followersCount);
           }
+          if (data.isFollowing !== undefined) {
+            setIsFollowing(Boolean(data.isFollowing));
+          }
           if (Array.isArray(data.posts)) {
             setPosts(data.posts);
+            setPostsLoaded(true);
             const helpfulMap: Record<string, number> = {};
             const sharesMap: Record<string, number> = {};
             data.posts.forEach((p: DoctorPostItem) => {
@@ -1366,7 +1364,7 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
                   {/* Followers & Posts Count + Follow Button (Aligned on the same row) */}
                   <div className="flex items-center gap-3 pt-1">
                     <span className="text-xs font-semibold text-slate-500 tracking-tight">
-                      {followersCount.toLocaleString()} followers &bull; {posts.length} {posts.length === 1 ? 'post' : 'posts'}
+                      {followersCount.toLocaleString()} followers &bull; {postsLoaded ? posts.length : (doctor._count?.posts ?? 0)} {(postsLoaded ? posts.length : (doctor._count?.posts ?? 0)) === 1 ? 'post' : 'posts'}
                     </span>
                     <button
                       type="button"
@@ -1808,7 +1806,7 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
             {/* Followers & Posts Count + Follow Button (Aligned on the same row) */}
             <div className="flex items-center justify-between gap-2.5 pt-1">
               <span className="text-xs font-semibold text-slate-500 tracking-tight">
-                {followersCount.toLocaleString()} followers &bull; {posts.length} {posts.length === 1 ? 'post' : 'posts'}
+                {followersCount.toLocaleString()} followers &bull; {postsLoaded ? posts.length : (doctor._count?.posts ?? 0)} {(postsLoaded ? posts.length : (doctor._count?.posts ?? 0)) === 1 ? 'post' : 'posts'}
               </span>
 
               <button

@@ -30,9 +30,10 @@ export default function SerialTrackerLandingPage() {
     setError('');
     setSearching(true);
 
-    // If matches appointment code pattern
-    if (query.toUpperCase().startsWith('APT-')) {
-      router.push(`/track/${query.toUpperCase()}`);
+    // If matches appointment code pattern (APT- or TELE-)
+    const upperQuery = query.toUpperCase();
+    if (upperQuery.startsWith('APT-') || upperQuery.startsWith('TELE-')) {
+      router.push(`/track/${encodeURIComponent(upperQuery)}`);
     } else {
       // Look up phone
       fetch(`/api/appointments/live-queue?phone=${encodeURIComponent(query)}`)
@@ -55,21 +56,13 @@ export default function SerialTrackerLandingPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-10">
       {/* Hero Section */}
-      <div className="text-center space-y-4 max-w-2xl mx-auto">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-50 border border-sky-200/80 text-sky-800 text-xs font-black shadow-2xs">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-600"></span>
-          </span>
-          <span>রিয়েল-টাইম লাইভ সিরিয়াল মনিটর</span>
-        </div>
-
+      <div className="text-center space-y-3 max-w-2xl mx-auto">
         <h1 className="text-2xl sm:text-4xl font-black text-nuvicaNavy-950 tracking-tight leading-snug">
-          আপনার ডাক্তারের চেম্বার সিরিয়াল লাইভ ট্র্যাক করুন
+          সিরিয়াল ট্র্যাক করুন
         </h1>
 
         <p className="text-slate-600 text-xs sm:text-sm font-semibold leading-relaxed">
-          চেম্বারে দীর্ঘক্ষণ ভিড়ে বসে না থেকে ঘরে বসেই জানুন বর্তমানে কত নম্বর সিরিয়াল চলছে এবং আপনার ডাক আসতে কত সময় লাগবে।
+          চেম্বারে দীর্ঘক্ষণ ভিড়ে বসে না থেকে যেকোনো সময় জানুন বর্তমানে কত নম্বর সিরিয়াল চলছে এবং আপনার ডাক আসতে কত সময় লাগবে।
         </p>
       </div>
 
@@ -116,7 +109,7 @@ export default function SerialTrackerLandingPage() {
             ) : (
               <>
                 <Search className="w-4 h-4" />
-                <span>লাইভ সিরিয়াল দেখুন ➔</span>
+                <span>লাইভ সিরিয়াল দেখুন ➜</span>
               </>
             )}
           </button>
@@ -131,17 +124,22 @@ export default function SerialTrackerLandingPage() {
 
 
 
-      {/* Doctor Directory CTA */}
-      <div className="p-6 sm:p-8 bg-gradient-to-r from-nuvicaNavy-950 via-slate-900 to-sky-950 rounded-3xl text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
-        <div className="space-y-1 text-center sm:text-left">
-          <h3 className="text-lg font-black">নতুন কোনো ডাক্তারের সিরিয়াল বুক করতে চান?</h3>
-          <p className="text-xs text-slate-300 font-medium">বিশেষজ্ঞ ডাক্তারদের তালিকা দেখুন এবং এখনই সুবিধাজনক সিরিয়াল বেছে নিন।</p>
+      {/* Professional Doctor Directory CTA */}
+      <div className="max-w-xl mx-auto p-6 sm:p-7 bg-gradient-to-r from-nuvicaNavy-950 via-slate-900 to-sky-950 text-white rounded-3xl shadow-xl text-center space-y-4">
+        <div className="space-y-1.5">
+          <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
+            নতুন সিরিয়াল বুক করুন
+          </h3>
+          <p className="text-xs text-slate-300 font-medium leading-relaxed">
+            আপনার পছন্দের বিশেষজ্ঞ ডাক্তার ও চেম্বারের সময়সূচি দেখে মুহূর্তেই সিরিয়াল নিন।
+          </p>
         </div>
+
         <Link
           href="/doctors"
-          className="px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs shadow-md transition whitespace-nowrap"
+          className="inline-flex items-center justify-center px-6 py-3 rounded-2xl bg-sky-600 hover:bg-sky-500 active:scale-[0.98] text-white font-black text-xs shadow-md shadow-sky-600/25 transition-all"
         >
-          ডাক্তারদের তালিকা ➜
+          <span>বিশেষজ্ঞ ডাক্তার ➜</span>
         </Link>
       </div>
 

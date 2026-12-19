@@ -92,14 +92,9 @@ export default async function HomePage() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16 lg:mb-[80px]">
         {/* Heading Box (Centered) */}
         <div className="border-b border-slate-200/80 pb-5 mb-6 lg:mb-[40px] text-center">
-          <div className="space-y-2 flex flex-col items-center justify-center">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-sky-50 border border-sky-200/60 text-sky-700 text-xs font-extrabold lg:tracking-[4px]">
-              <Stethoscope className="w-3.5 h-3.5 text-sky-600" /> {userDistrict ? `${userDistrict} ভেরিফাইড বিশেষজ্ঞ প্যানেল` : 'ভেরিফাইড বিশেষজ্ঞ প্যানেল'}
-            </div>
-            <h2 className="text-2xl sm:text-4xl lg:text-[30px] font-black lg:font-bold text-nuvicaNavy-900 tracking-tight">
-              {userDistrict ? `Specialist Doctors in ${userDistrict}` : 'Specialist Doctors Directory'}
-            </h2>
-          </div>
+          <h2 className="text-2xl sm:text-4xl lg:text-[30px] font-black lg:font-bold text-nuvicaNavy-900 tracking-tight">
+            Specialist Doctors
+          </h2>
         </div>
 
         {/* 📱 Mobile Shuffled Infinite Carousel + 💻 Desktop Doctor Grid */}
@@ -126,14 +121,9 @@ export default async function HomePage() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16 lg:mb-[80px]">
         {/* Heading Box (Centered) */}
         <div className="border-b border-slate-200/80 pb-5 mb-6 lg:mb-[40px] text-center">
-          <div className="space-y-2 flex flex-col items-center justify-center">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-sky-50 border border-sky-200/60 text-sky-700 text-xs font-extrabold lg:tracking-[4px]">
-              <Building2 className="w-3.5 h-3.5 text-sky-600" /> {userDistrict ? `${userDistrict} স্বাস্থ্যসেবা ডিরেক্টরি` : 'বাংলাদেশ স্বাস্থ্যসেবা ডিরেক্টরি'}
-            </div>
-            <h2 className="text-2xl sm:text-4xl lg:text-[30px] font-black lg:font-bold text-nuvicaNavy-900 tracking-tight">
-              {userDistrict ? `Hospitals & Clinics in ${userDistrict}` : 'Hospitals & Clinics Directory'}
-            </h2>
-          </div>
+          <h2 className="text-2xl sm:text-4xl lg:text-[30px] font-black lg:font-bold text-nuvicaNavy-900 tracking-tight">
+            Hospitals & Clinics
+          </h2>
         </div>
 
         {/* 📱 Mobile Swipeable Carousel + 💻 Desktop Grid */}

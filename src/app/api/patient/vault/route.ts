@@ -8,13 +8,16 @@ export const revalidate = 0;
 export async function GET(req: Request) {
   try {
     const session = await getSession().catch(() => null);
-    const userId = session?.userId || null;
+    if (!session?.userId) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const userId = session.userId;
 
     let prescriptions: any[] = [];
     let reports: any[] = [];
 
     try {
-      const whereClause = userId ? { userId } : {};
+      const whereClause = { userId };
 
       prescriptions = await (db as any).prescriptionVaultItem.findMany({
         where: whereClause,
@@ -30,54 +33,6 @@ export async function GET(req: Request) {
       }).catch(() => []);
     } catch (err: any) {
       console.warn('Fallback in health vault query:', err.message);
-    }
-
-    // Default sample vault records for demo/guest experience
-    if (prescriptions.length === 0 && reports.length === 0) {
-      prescriptions = [
-        {
-          id: 'rx-vault-demo-1',
-          patientName: 'মো: করিম উদ্দিন',
-          doctorName: 'ডা. মো: রফিকুল ইসলাম',
-          hospitalName: 'চুয়াডাঙ্গা সদর হাসপাতাল',
-          consultationDate: '2026-08-25',
-          diagnosis: 'Acute Viral Fever & Hyperacidity',
-          medicinesJson: JSON.stringify([
-            { name: 'Napa Extend 665mg', dosage: '1+0+1', durationDays: 5 },
-            { name: 'Seclo 20mg Cap', dosage: '1+0+1', durationDays: 14 },
-            { name: 'Fexo 120mg Tab', dosage: '0+0+1', durationDays: 7 },
-          ]),
-          notes: '৫ দিন পর ফলোআপে আসবেন।',
-          createdAt: new Date().toISOString(),
-        },
-      ];
-
-      reports = [
-        {
-          id: 'rep-vault-demo-1',
-          patientName: 'মো: করিম উদ্দিন',
-          testName: 'Complete Blood Count (CBC)',
-          diagnosticCenter: 'পপুলার ডায়াগনস্টিক সেন্টার, চুয়াডাঙ্গা',
-          reportDate: '2026-08-24',
-          fileUrl: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?w=1000&auto=format&fit=crop&q=80',
-          fileType: 'image',
-          category: 'BLOOD',
-          notes: 'Hemoglobin: 14.2 g/dL, Platelet: 280,000 /uL',
-          createdAt: new Date().toISOString(),
-        },
-        {
-          id: 'rep-vault-demo-2',
-          patientName: 'মো: করিম উদ্দিন',
-          testName: 'Fasting Blood Sugar (FBS)',
-          diagnosticCenter: 'ইবনে সিনা ডায়াগনস্টিক ল্যাব',
-          reportDate: '2026-08-20',
-          fileUrl: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?w=1000&auto=format&fit=crop&q=80',
-          fileType: 'image',
-          category: 'DIABETES',
-          notes: 'FBS: 5.6 mmol/L (Normal / নন-ডায়াবেটিক)',
-          createdAt: new Date().toISOString(),
-        },
-      ];
     }
 
     const formattedPrescriptions = prescriptions.map((p: any) => ({
@@ -101,7 +56,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const session = await getSession().catch(() => null);
-    const userId = session?.userId || null;
+    if (!session?.userId) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const userId = session.userId;
 
     const body = await req.json().catch(() => null);
 

@@ -6,7 +6,8 @@ import { findDistrictBySlug, getAllDistrictSlugs } from '@/lib/districtUtils';
 import { FALLBACK_DOCTORS, FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 import DistrictDetailClientView from './DistrictDetailClientView';
 
-export const revalidate = 3600; // Cache for 1 hour
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 interface PageProps {
   params: {

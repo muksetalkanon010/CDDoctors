@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { createAppointmentNotification } from '@/lib/notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,6 +100,16 @@ export async function POST(request: NextRequest) {
     }
 
     const roomUrl = `/telemedicine/room/${appointmentCode}`;
+
+    createAppointmentNotification({
+      patientPhone,
+      patientName,
+      doctorName: doctorName || 'বিশেষজ্ঞ চিকিৎসক',
+      serialNumber: createdAppointment?.serialNumber || 1,
+      appointmentCode,
+      appointmentDate,
+      isTelemedicine: true,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

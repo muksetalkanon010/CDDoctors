@@ -115,63 +115,127 @@ const DEFAULT_NOTIFICATIONS: AppNotification[] = [
 export default function NotificationsPage() {
   const router = useRouter();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [selectedNotif, setSelectedNotif] = useState<AppNotification | null>(null);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [isClosingSheet, setIsClosingSheet] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
 
-  useEffect(() => {
-    setIsMounted(true);
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cd_app_notifications');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setNotifications(parsed);
-          } else {
-            setNotifications(DEFAULT_NOTIFICATIONS);
-          }
-        } catch {
-          setNotifications(DEFAULT_NOTIFICATIONS);
-        }
-      } else {
-        setNotifications(DEFAULT_NOTIFICATIONS);
-      }
-    }
-  }, []);
+  const loadNotifications = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/notifications?portal=patient', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.notifications)) {
+        setIsAuthenticated(Boolean(data.authenticated));
 
-  const saveNotifications = (newList: AppNotification[]) => {
-    setNotifications(newList);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cd_app_notifications', JSON.stringify(newList));
+        // If unauthenticated guest, apply localStorage read/deleted state
+        if (!data.authenticated && typeof window !== 'undefined') {
+          let readIds: string[] = [];
+          let deletedIds: string[] = [];
+          try {
+            readIds = JSON.parse(localStorage.getItem('cd_guest_notif_read') || '[]');
+            deletedIds = JSON.parse(localStorage.getItem('cd_guest_notif_deleted') || '[]');
+          } catch {}
+          const filtered = data.notifications
+            .filter((n: AppNotification) => !deletedIds.includes(n.id))
+            .map((n: AppNotification) => ({
+              ...n,
+              isRead: n.isRead || readIds.includes(n.id),
+            }));
+          setNotifications(filtered);
+        } else {
+          setNotifications(data.notifications);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load notifications:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const markAllAsRead = () => {
+  useEffect(() => {
+    setIsMounted(true);
+    loadNotifications();
+  }, []);
+
+  const markAllAsRead = async () => {
     const updated = notifications.map((n) => ({ ...n, isRead: true }));
-    saveNotifications(updated);
+    setNotifications(updated);
+
+    if (isAuthenticated) {
+      fetch('/api/notifications?portal=patient', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'markAllRead' }),
+      }).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('cd_guest_notif_read', JSON.stringify(updated.map((n) => n.id)));
+      } catch {}
+    }
   };
 
   const markSingleAsRead = (id: string) => {
-    const updated = notifications.map((n) =>
-      n.id === id ? { ...n, isRead: true } : n
-    );
-    saveNotifications(updated);
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+
+    if (isAuthenticated) {
+      fetch('/api/notifications?portal=patient', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      }).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        const readIds: string[] = JSON.parse(localStorage.getItem('cd_guest_notif_read') || '[]');
+        if (!readIds.includes(id)) {
+          localStorage.setItem('cd_guest_notif_read', JSON.stringify([...readIds, id]));
+        }
+      } catch {}
+    }
   };
 
   const deleteNotification = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const updated = notifications.filter((n) => n.id !== id);
-    saveNotifications(updated);
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
     if (selectedNotif?.id === id) {
       closeSheet();
+    }
+
+    if (isAuthenticated) {
+      fetch(`/api/notifications?portal=patient&id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        const deletedIds: string[] = JSON.parse(localStorage.getItem('cd_guest_notif_deleted') || '[]');
+        if (!deletedIds.includes(id)) {
+          localStorage.setItem('cd_guest_notif_deleted', JSON.stringify([...deletedIds, id]));
+        }
+      } catch {}
     }
   };
 
   const clearAllNotifications = () => {
-    saveNotifications([]);
+    const allIds = notifications.map((n) => n.id);
+    setNotifications([]);
     closeSheet();
+
+    if (isAuthenticated) {
+      fetch('/api/notifications?portal=patient&clearAll=true', {
+        method: 'DELETE',
+      }).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        const deletedIds: string[] = JSON.parse(localStorage.getItem('cd_guest_notif_deleted') || '[]');
+        localStorage.setItem(
+          'cd_guest_notif_deleted',
+          JSON.stringify(Array.from(new Set([...deletedIds, ...allIds])))
+        );
+      } catch {}
+    }
   };
 
   useEffect(() => {
@@ -214,7 +278,7 @@ export default function NotificationsPage() {
   if (!isMounted) return null;
 
   return (
-    <div className="min-h-screen bg-white font-bengali pb-16 select-none">
+    <div className="bg-white font-bengali pb-6 select-none">
 
       {/* Main Container (Borderless, Seamless bKash Feed) */}
       <div className="max-w-2xl mx-auto px-4 sm:px-5 pt-2 space-y-4">

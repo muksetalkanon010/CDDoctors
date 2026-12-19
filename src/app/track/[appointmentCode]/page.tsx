@@ -40,7 +40,9 @@ export default function AppointmentTrackingPage() {
   const fetchLiveQueue = async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
-      const res = await fetch(`/api/appointments/live-queue?code=${appointmentCode}`);
+      const res = await fetch(`/api/appointments/live-queue?code=${encodeURIComponent(appointmentCode)}`, {
+        cache: 'no-store',
+      });
       const json = await res.json();
       if (res.ok && json.success) {
         setData(json);

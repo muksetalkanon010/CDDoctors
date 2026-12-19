@@ -8,7 +8,10 @@ export const revalidate = 0;
 export async function GET(req: Request) {
   try {
     const session = await getSession().catch(() => null);
-    const userId = session?.userId || null;
+    if (!session?.userId) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const userId = session.userId;
 
     const { searchParams } = new URL(req.url);
     const activeOnly = searchParams.get('active') !== 'false';
@@ -16,10 +19,7 @@ export async function GET(req: Request) {
     let schedules: any[] = [];
 
     try {
-      const whereClause: any = {};
-      if (userId) {
-        whereClause.userId = userId;
-      }
+      const whereClause: any = { userId };
       if (activeOnly) {
         whereClause.isActive = true;
       }
@@ -36,60 +36,6 @@ export async function GET(req: Request) {
       }).catch(() => []);
     } catch (err: any) {
       console.warn('Fallback getting schedules:', err.message);
-    }
-
-    // Default demo schedules if no DB records found
-    if (schedules.length === 0) {
-      const today = new Date().toISOString().split('T')[0];
-      schedules = [
-        {
-          id: 'demo-sch-1',
-          medicineName: 'Napa Extend 665mg',
-          genericName: 'Paracetamol',
-          dosage: '1+0+1',
-          timing: 'AFTER_MEAL',
-          scheduledTimesJson: JSON.stringify(['08:30', '20:30']),
-          durationDays: 5,
-          startDate: today,
-          instructions: 'জ্বর ও শরীর ব্যথার জন্য',
-          isActive: true,
-          logs: [
-            {
-              id: 'log-1',
-              date: today,
-              scheduledTime: '08:30',
-              status: 'TAKEN',
-              takenAt: new Date().toISOString(),
-            },
-          ],
-        },
-        {
-          id: 'demo-sch-2',
-          medicineName: 'Seclo 20mg Cap',
-          genericName: 'Omeprazole',
-          dosage: '1+0+1',
-          timing: 'BEFORE_MEAL',
-          scheduledTimesJson: JSON.stringify(['08:00', '20:00']),
-          durationDays: 14,
-          startDate: today,
-          instructions: 'খাওয়ার ২০ মিনিট আগে',
-          isActive: true,
-          logs: [],
-        },
-        {
-          id: 'demo-sch-3',
-          medicineName: 'Fexo 120mg Tab',
-          genericName: 'Fexofenadine HCl',
-          dosage: '0+0+1',
-          timing: 'AFTER_MEAL',
-          scheduledTimesJson: JSON.stringify(['21:30']),
-          durationDays: 7,
-          startDate: today,
-          instructions: 'রাতে ঘুমানোর আগে',
-          isActive: true,
-          logs: [],
-        },
-      ];
     }
 
     const formatted = schedules.map((s: any) => ({
@@ -112,7 +58,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const session = await getSession().catch(() => null);
-    const userId = session?.userId || null;
+    if (!session?.userId) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const userId = session.userId;
 
     const body = await req.json().catch(() => null);
 

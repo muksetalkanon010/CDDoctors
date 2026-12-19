@@ -18,9 +18,13 @@ import {
   Loader2,
   Calendar,
   Sparkles,
-  UtensilsCrossed
+  UtensilsCrossed,
+  Bell,
+  BellRing,
+  AlertCircle
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 interface MedicineScheduleItem {
   id: string;
@@ -43,6 +47,7 @@ interface MedicineScheduleItem {
 }
 
 export default function SimpleMedicineSchedulePage() {
+  const router = useRouter();
   const [schedules, setSchedules] = useState<MedicineScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -69,7 +74,16 @@ export default function SimpleMedicineSchedulePage() {
   const [quickTiming, setQuickTiming] = useState<'AFTER_MEAL' | 'BEFORE_MEAL'>('AFTER_MEAL');
   const [savingQuickMed, setSavingQuickMed] = useState(false);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Reminder & Push Notification States
+  const [notifPermission, setNotifPermission] = useState<string>('default');
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [activeMissedReminders, setActiveMissedReminders] = useState<
+    { scheduleId: string; medicineName: string; dosage: string; time: string; elapsed: number }[]
+  >([]);
+
+  // Bangladesh Standard Time (UTC+6) date string
+  const todayStr = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().split('T')[0];
 
   // Bangla Formatted Today Date
   const banglaDays = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
@@ -79,12 +93,147 @@ export default function SimpleMedicineSchedulePage() {
 
   useEffect(() => {
     fetchSchedules();
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotifPermission(Notification.permission);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.pushManager.getSubscription())
+          .then((sub) => {
+            if (sub) setPushSubscribed(true);
+          })
+          .catch(() => {});
+      }
+    }
   }, []);
+
+  const urlBase64ToUint8Array = (base64String: string) => {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  };
+
+  const handleEnableReminders = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    setEnablingPush(true);
+    try {
+      const perm = await Notification.requestPermission();
+      setNotifPermission(perm);
+
+      if (perm === 'granted' && 'serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+
+        const keyRes = await fetch('/api/patient/push-subscribe');
+        const keyData = await keyRes.json();
+
+        if (keyData.configured && keyData.publicKey) {
+          const subscription = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+          });
+          await fetch('/api/patient/push-subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subscription }),
+          });
+          setPushSubscribed(true);
+        }
+        playChimeSound();
+      }
+    } catch (err) {
+      console.error('Failed to enable phone reminders:', err);
+    } finally {
+      setEnablingPush(false);
+    }
+  };
+
+  // Real-time 15-minute repeat reminder engine while page is open
+  useEffect(() => {
+    if (schedules.length === 0) {
+      setActiveMissedReminders([]);
+      return;
+    }
+
+    const evaluateDueReminders = () => {
+      const bdNow = new Date(Date.now() + 6 * 60 * 60 * 1000);
+      const nowMinutes = bdNow.getUTCHours() * 60 + bdNow.getUTCMinutes();
+      const dueList: {
+        scheduleId: string;
+        medicineName: string;
+        dosage: string;
+        time: string;
+        elapsed: number;
+      }[] = [];
+
+      for (const s of schedules) {
+        if (!s.isActive) continue;
+        for (const t of s.scheduledTimes) {
+          const match = t.trim().match(/^(\d{1,2}):(\d{2})$/);
+          if (!match) continue;
+          const schedMin = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+          const elapsed = nowMinutes - schedMin;
+
+          const alreadyHandled = s.logs.some(
+            (l) => l.date === todayStr && l.scheduledTime === t && (l.status === 'TAKEN' || l.status === 'SKIPPED')
+          );
+          if (alreadyHandled) continue;
+
+          if (elapsed >= 0 && elapsed <= 60) {
+            dueList.push({
+              scheduleId: s.id,
+              medicineName: s.medicineName,
+              dosage: s.dosage,
+              time: t,
+              elapsed,
+            });
+
+            const attempt = elapsed < 15 ? 1 : elapsed < 30 ? 2 : elapsed < 45 ? 3 : 4;
+            const alertKey = `cd_med_alert_${s.id}_${todayStr}_${t}_${attempt}`;
+            if (typeof window !== 'undefined' && !localStorage.getItem(alertKey)) {
+              try {
+                localStorage.setItem(alertKey, '1');
+              } catch {}
+              playChimeSound();
+
+              if ('Notification' in window && Notification.permission === 'granted') {
+                const title =
+                  attempt > 1
+                    ? `মিসড ডোজ রিমাইন্ডার: ${s.medicineName}`
+                    : `ঔষধ সেবনের সময় হয়েছে: ${s.medicineName}`;
+                const body =
+                  attempt > 1
+                    ? `আপনি কি ${t}-এর ${s.medicineName} (${s.dosage || 'নির্ধারিত ডোজ'}) খেয়েছেন?`
+                    : `এখন ${t} — ${s.medicineName} (${s.dosage || 'নির্ধারিত ডোজ'}) সেবন করুন।`;
+                try {
+                  new Notification(title, { body, icon: '/logo.png', tag: alertKey });
+                } catch {}
+              }
+            }
+          }
+        }
+      }
+
+      setActiveMissedReminders(dueList);
+    };
+
+    evaluateDueReminders();
+    const timer = setInterval(evaluateDueReminders, 30000);
+    return () => clearInterval(timer);
+  }, [schedules, todayStr]);
 
   const fetchSchedules = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/patient/schedules');
+      const res = await fetch('/api/patient/schedules', { cache: 'no-store' });
+      if (res.status === 401) {
+        router.replace('/login?next=/patient/med-schedule');
+        return;
+      }
       const data = await res.json();
       if (data.success && data.schedules) {
         setSchedules(data.schedules);
@@ -132,6 +281,13 @@ export default function SimpleMedicineSchedulePage() {
               updatedLogs = updatedLogs.filter(
                 (l) => !(l.date === todayStr && l.scheduledTime === scheduledTime)
               );
+              updatedLogs.unshift({
+                id: `log-skip-${Date.now()}`,
+                date: todayStr,
+                scheduledTime,
+                status: 'SKIPPED',
+                takenAt: new Date().toISOString(),
+              });
             } else {
               updatedLogs.unshift({
                 id: `log-${Date.now()}`,
@@ -240,8 +396,40 @@ export default function SimpleMedicineSchedulePage() {
     }
   };
 
+  if (loading) {
+    return (
+      <div className="bg-[#F4F7FB] py-5 sm:py-8 px-4 sm:px-6 min-h-[70vh]">
+        <div className="max-w-2xl mx-auto space-y-6 animate-pulse">
+          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="space-y-2">
+                <div className="h-3.5 w-28 bg-slate-200 rounded-full" />
+                <div className="h-6 w-48 bg-slate-200 rounded-lg" />
+              </div>
+              <div className="h-8 w-28 bg-slate-100 rounded-full" />
+            </div>
+            <div className="h-2.5 w-full bg-slate-100 rounded-full" />
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="h-11 bg-slate-100 rounded-2xl" />
+              <div className="h-11 bg-slate-200 rounded-2xl" />
+            </div>
+          </div>
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-slate-100" />
+                <div className="h-5 w-36 bg-slate-200 rounded-lg" />
+              </div>
+              <div className="h-14 w-full bg-slate-100 rounded-2xl" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#F4F7FB] py-6 sm:py-10 px-4 sm:px-6">
+    <div className="bg-[#F4F7FB] py-5 sm:py-8 px-4 sm:px-6">
       <div className="max-w-2xl mx-auto space-y-6">
         
         {/* ========================================================================= */}
@@ -298,6 +486,89 @@ export default function SimpleMedicineSchedulePage() {
           </div>
 
         </div>
+
+        {/* Missed / Due Dose Repeat Alert Banner (every 15 min until Taken or Skipped) */}
+        {activeMissedReminders.length > 0 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-3xl p-4 sm:p-5 space-y-3 shadow-xs">
+            <div className="flex items-center gap-2 text-amber-900">
+              <BellRing className="w-5 h-5 text-amber-600 animate-pulse shrink-0" />
+              <div>
+                <h3 className="text-sm font-black">ঔষধ সেবনের রিমাইন্ডার ({activeMissedReminders.length}টি)</h3>
+                <p className="text-[11px] text-amber-700 font-medium">
+                  নির্ধারিত সময়ে না খেলে প্রতি ১৫ মিনিট পরপর রিমাইন্ডার আসবে যতক্ষণ না Taken বা Skip করছেন।
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {activeMissedReminders.map((rem) => (
+                <div
+                  key={`${rem.scheduleId}-${rem.time}`}
+                  className="bg-white rounded-2xl p-3 border border-amber-200/80 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                      {rem.medicineName} <span className="text-slate-400 font-semibold">({rem.dosage})</span>
+                    </p>
+                    <p className="text-[11px] text-amber-700 font-bold">
+                      নির্ধারিত সময়: {rem.time} {rem.elapsed >= 15 ? `• ${rem.elapsed} মিনিট পার হয়েছে` : '• এখনই সময়'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDose(rem.scheduleId, rem.time, false)}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      খেয়েছি
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDose(rem.scheduleId, rem.time, true)}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                    >
+                      বাদ দিন
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Phone Notification / Web Push Activation Card */}
+        {notifPermission !== 'granted' ? (
+          <div className="bg-sky-50/90 border border-sky-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+                <Bell className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-black text-slate-900">ফোনে অটোমেটিক রিমাইন্ডার চালু করুন</p>
+                <p className="text-[11px] text-slate-600">
+                  ঔষধ খেতে ভুলে গেলে প্রতি ১৫ মিনিট পরপর আপনার ফোনে নোটিফিকেশন যাবে।
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleEnableReminders}
+              disabled={enablingPush}
+              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              {enablingPush ? 'চালু হচ্ছে...' : 'রিমাইন্ডার চালু করুন'}
+            </button>
+          </div>
+        ) : (
+          <div className="px-4 py-2.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex items-center justify-between text-xs">
+            <span className="font-bold text-emerald-800 flex items-center gap-2">
+              <BellRing className="w-4 h-4 text-emerald-600" />
+              <span>
+                ফোনে অটো রিমাইন্ডার সক্রিয় আছে {pushSubscribed ? '(Web Push যুক্ত)' : '(প্রতি ১৫ মিনিট রিপিট)'}
+              </span>
+            </span>
+          </div>
+        )}
 
         {/* ========================================================================= */}
         {/* 🌟 2. THREE INTUITIVE TIME CARDS (সকাল | দুপুর | রাত) */}

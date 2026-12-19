@@ -9,7 +9,10 @@ export const revalidate = 0;
 export async function POST(req: Request) {
   try {
     const session = await getSession().catch(() => null);
-    const userId = session?.userId || null;
+    if (!session?.userId) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const userId = session.userId;
 
     const body = await req.json().catch(() => null);
 

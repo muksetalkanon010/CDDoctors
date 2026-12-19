@@ -228,13 +228,17 @@ export default function Navbar() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => user ? setProfileModalOpen(true) : router.push('/login')}
-                  className="relative w-[40px] h-[40px] rounded-full border-2 border-white overflow-hidden shadow-sm bg-white/20 shrink-0 cursor-pointer active:scale-95 transition-transform"
+                  className="relative w-[40px] h-[40px] rounded-full border-2 border-white overflow-hidden shadow-sm bg-[#E4E6EB] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+                  aria-label={user?.name || 'Guest Visitor'}
                 >
-                  <img
-                    src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80"
-                    alt={user?.name || "User"}
-                    className="w-full h-full object-cover"
-                  />
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="w-7 h-7 text-[#8A93A2] translate-y-1"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 12c2.761 0 5-2.239 5-5s-2.239-5-5-5-5 2.239-5 5 2.239 5 5 5zm0 2c-4.418 0-8 2.462-8 5.5V22h16v-2.5c0-3.038-3.582-5.5-8-5.5z" />
+                  </svg>
                 </button>
 
                 <div className="text-left flex flex-col justify-center pt-1">

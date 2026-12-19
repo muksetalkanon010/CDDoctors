@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { createAppointmentNotification } from '@/lib/notifications';
 
 function formatBanglaTime(timeStr: string): string {
   if (!timeStr) return '';
@@ -116,8 +117,22 @@ export async function POST(request: Request) {
         serialNumber: nextSerial,
         appointmentCode,
         estimatedTime: estimatedTimeStr,
+        doctorName: doctor.name,
+        hospitalName: finalChamber,
+        roomNumber: schedule?.roomNumber || doctor.chamberRoom || null,
       };
     });
+
+    createAppointmentNotification({
+      patientPhone,
+      patientName,
+      doctorName: result.doctorName,
+      hospitalName: result.hospitalName,
+      serialNumber: result.serialNumber,
+      appointmentCode: result.appointmentCode,
+      appointmentDate: todayDate,
+      roomNumber: result.roomNumber,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

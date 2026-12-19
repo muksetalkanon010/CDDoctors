@@ -18,7 +18,9 @@ import {
   LogOut,
   ChevronRight,
   Droplet,
-  KeyRound
+  KeyRound,
+  Bell,
+  Truck
 } from 'lucide-react';
 import AdminChangePasswordModal from '@/components/admin/AdminChangePasswordModal';
 
@@ -44,6 +46,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { name: 'Hospitals', href: '/admin/hospitals', icon: Building2 },
         { name: 'Specialist Doctors', href: '/admin/doctors', icon: Stethoscope },
         { name: 'Blood Donors', href: '/admin/blood', icon: Droplet },
+        { name: 'Ambulances', href: '/admin/ambulances', icon: Truck },
       ],
     },
     {
@@ -58,6 +61,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     {
       groupTitle: 'SYSTEM & AUDIT',
       items: [
+        { name: 'Notifications', href: '/admin/notifications', icon: Bell },
         { name: 'Emergency Helplines', href: '/admin/emergency', icon: ShieldAlert },
         { name: 'Locations', href: '/admin/locations', icon: MapPin },
         { name: 'Audit Logs', href: '/admin/logs', icon: FileText },

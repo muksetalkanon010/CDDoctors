@@ -9,6 +9,7 @@ import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
 import DoctorScenicHeader from '@/components/doctor/dashboard/DoctorScenicHeader';
 import DoctorCategoryGrid from '@/components/doctor/dashboard/DoctorCategoryGrid';
 import DoctorDashboardOverview from '@/components/doctor/dashboard/DoctorDashboardOverview';
+import DoctorAdminNotifications from '@/components/doctor/DoctorAdminNotifications';
 import { 
   Sparkles, 
   Wallet, 
@@ -951,6 +952,9 @@ function DoctorDashboardContent() {
         {/* ========================================================================= */}
         <main className="p-3.5 sm:p-5 lg:p-7 max-w-6xl w-full mx-auto space-y-5 pb-28 lg:pb-10">
           
+          {/* Live Admin Notifications for Doctor Portal */}
+          <DoctorAdminNotifications doctorId={doctor?.id} />
+
           {/* 🔔 Pending Hospital Chamber Request Alert Banner */}
           {pendingRequestsCount > 0 && activeTab !== 'chambers' && (
             <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-200/90 text-amber-900 flex items-center justify-between gap-3 shadow-2xs animate-fadeIn">

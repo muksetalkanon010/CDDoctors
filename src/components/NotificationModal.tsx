@@ -72,22 +72,41 @@ export default function NotificationModal({
   userDistrict,
 }: NotificationModalProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('cd_app_notifications');
-      if (saved) {
-        try {
-          setNotifications(JSON.parse(saved));
-        } catch {
-          setNotifications(DEFAULT_NOTIFICATIONS);
+    if (!isOpen) return;
+    let active = true;
+    fetch('/api/notifications?portal=patient', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active || !data.success || !Array.isArray(data.notifications)) return;
+        setIsAuthenticated(Boolean(data.authenticated));
+        if (!data.authenticated && typeof window !== 'undefined') {
+          let readIds: string[] = [];
+          let deletedIds: string[] = [];
+          try {
+            readIds = JSON.parse(localStorage.getItem('cd_guest_notif_read') || '[]');
+            deletedIds = JSON.parse(localStorage.getItem('cd_guest_notif_deleted') || '[]');
+          } catch {}
+          setNotifications(
+            data.notifications
+              .filter((n: AppNotification) => !deletedIds.includes(n.id))
+              .map((n: AppNotification) => ({
+                ...n,
+                isRead: n.isRead || readIds.includes(n.id),
+              }))
+          );
+        } else {
+          setNotifications(data.notifications);
         }
-      } else {
-        setNotifications(DEFAULT_NOTIFICATIONS);
-      }
-    }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -103,13 +122,6 @@ export default function NotificationModal({
     }
   }, [isOpen]);
 
-  const saveNotifications = (newList: AppNotification[]) => {
-    setNotifications(newList);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cd_app_notifications', JSON.stringify(newList));
-    }
-  };
-
   const handleClose = () => {
     if (isClosing) return;
     setIsClosing(true);
@@ -122,24 +134,71 @@ export default function NotificationModal({
 
   const markAllAsRead = () => {
     const updated = notifications.map((n) => ({ ...n, isRead: true }));
-    saveNotifications(updated);
+    setNotifications(updated);
+    if (isAuthenticated) {
+      fetch('/api/notifications?portal=patient', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'markAllRead' }),
+      }).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('cd_guest_notif_read', JSON.stringify(updated.map((n) => n.id)));
+      } catch {}
+    }
   };
 
   const markSingleAsRead = (id: string) => {
-    const updated = notifications.map((n) =>
-      n.id === id ? { ...n, isRead: true } : n
-    );
-    saveNotifications(updated);
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    if (isAuthenticated) {
+      fetch('/api/notifications?portal=patient', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      }).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        const readIds: string[] = JSON.parse(localStorage.getItem('cd_guest_notif_read') || '[]');
+        if (!readIds.includes(id)) {
+          localStorage.setItem('cd_guest_notif_read', JSON.stringify([...readIds, id]));
+        }
+      } catch {}
+    }
   };
 
   const deleteNotification = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const updated = notifications.filter((n) => n.id !== id);
-    saveNotifications(updated);
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    if (isAuthenticated) {
+      fetch(`/api/notifications?portal=patient&id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        const deletedIds: string[] = JSON.parse(localStorage.getItem('cd_guest_notif_deleted') || '[]');
+        if (!deletedIds.includes(id)) {
+          localStorage.setItem('cd_guest_notif_deleted', JSON.stringify([...deletedIds, id]));
+        }
+      } catch {}
+    }
   };
 
   const clearAllNotifications = () => {
-    saveNotifications([]);
+    const allIds = notifications.map((n) => n.id);
+    setNotifications([]);
+    if (isAuthenticated) {
+      fetch('/api/notifications?portal=patient&clearAll=true', {
+        method: 'DELETE',
+      }).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        const deletedIds: string[] = JSON.parse(localStorage.getItem('cd_guest_notif_deleted') || '[]');
+        localStorage.setItem(
+          'cd_guest_notif_deleted',
+          JSON.stringify(Array.from(new Set([...deletedIds, ...allIds])))
+        );
+      } catch {}
+    }
   };
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;

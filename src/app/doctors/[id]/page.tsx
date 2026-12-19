@@ -90,6 +90,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function DoctorProfilePage({ params }: PageProps) {
   const { id } = params;
   let doctor: any = null;
+  let dbFailed = false;
 
   try {
     const dbDoctor = await db.doctor.findFirst({
@@ -106,16 +107,22 @@ export default async function DoctorProfilePage({ params }: PageProps) {
           where: { approvalStatus: 'APPROVED' },
           orderBy: { dayOfWeek: 'asc' },
         },
+        _count: {
+          select: {
+            posts: { where: { isPublished: true } },
+          },
+        },
       },
-    }).catch(() => null);
+    });
 
     doctor = dbDoctor;
   } catch (err) {
+    dbFailed = true;
     console.error('Error fetching doctor details from DB:', err);
   }
 
-  // Check fallback doctors if DB did not return doctor
-  if (!doctor) {
+  // Only fall back to static doctors if the database query itself failed
+  if (dbFailed && !doctor) {
     doctor = FALLBACK_DOCTORS.find((d) => d.id === id || d.slug === id) || null;
   }
 

@@ -86,6 +86,11 @@ export default function PrescriptionScannerPage() {
         }),
       });
 
+      if (res.status === 401) {
+        router.replace('/login?next=/patient/scanner');
+        return;
+      }
+
       const data = await res.json();
       if (data.success && data.data) {
         setExtractedData(data.data);
@@ -158,27 +163,17 @@ export default function PrescriptionScannerPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] py-8 sm:py-12 px-4 sm:px-6">
+    <div className="bg-[#F4F7FB] py-5 sm:py-8 px-4 sm:px-6">
       <div className="max-w-3xl mx-auto space-y-6">
         
-        {/* Navigation & Header */}
-        <div className="space-y-3">
-          <Link
-            href="/patient/med-schedule"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-sky-700 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>মেডিসিন রুটিনে ফিরুন</span>
-          </Link>
-
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              প্রেসক্রিপশন স্ক্যানার
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium pt-1">
-              প্রেসক্রিপশনের ছবি দিলে স্বয়ংক্রিয়ভাবে ঔষধের তালিকা ও দৈনিক রুটিন প্রস্তুত হয়ে যাবে।
-            </p>
-          </div>
+        {/* Header */}
+        <div className="text-center space-y-2 max-w-xl mx-auto">
+          <h1 className="text-2xl sm:text-3xl font-black text-nuvicaNavy-950 tracking-tight">
+            প্রেসক্রিপশন স্ক্যানার
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 font-semibold leading-relaxed">
+            প্রেসক্রিপশনের ছবি দিলে স্বয়ংক্রিয়ভাবে ঔষধের তালিকা ও দৈনিক রুটিন প্রস্তুত হয়ে যাবে।
+          </p>
         </div>
 
         {/* ========================================================================= */}

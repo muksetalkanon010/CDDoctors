@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
+import { sendWebPushNotification } from '@/lib/webPush';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 import { getSession } from '@/lib/auth';
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
@@ -205,12 +210,32 @@ export async function GET(request: Request) {
       })
     );
 
-    return NextResponse.json({
-      success: true,
-      doctor,
-      followersCount: doctor.followersCount || 0,
-      posts: formattedPosts,
-    });
+    const session = await getSession().catch(() => null);
+    let isFollowing = false;
+    if (session?.userId) {
+      const followRow = await db.doctorFollow
+        .findUnique({
+          where: { userId_doctorId: { userId: session.userId, doctorId: doctor.id } },
+          select: { id: true },
+        })
+        .catch(() => null);
+      isFollowing = Boolean(followRow);
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        doctor,
+        followersCount: doctor.followersCount ?? 0,
+        isFollowing,
+        posts: formattedPosts,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      }
+    );
   } catch (error: any) {
     console.error('Error fetching doctor posts:', error);
     return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch doctor posts' }, { status: 500 });
@@ -271,6 +296,73 @@ export async function POST(request: Request) {
       },
     });
 
+    revalidatePath('/health-tips');
+    revalidatePath(`/doctors/${doctor.slug || doctor.id}`);
+
+    // Notify all followers of this doctor (YouTube-style subscribe alert)
+    try {
+      const followers = await db.doctorFollow.findMany({
+        where: { doctorId: doctor.id },
+        select: { userId: true },
+      });
+
+      if (followers.length > 0) {
+        const isVideo = finalMediaType === 'YOUTUBE' || finalMediaType === 'FACEBOOK';
+        const notifTitle = isVideo
+          ? `${doctor.name} একটি নতুন স্বাস্থ্য ভিডিও শেয়ার করেছেন`
+          : `${doctor.name} একটি নতুন স্বাস্থ্য পরামর্শ পোস্ট করেছেন`;
+
+        const rawSummary = (videoTitle && videoTitle.trim()) || content.trim();
+        const notifSummary = rawSummary.length > 110 ? `${rawSummary.slice(0, 107)}...` : rawSummary;
+        const postLink = `/health-tips?postId=${post.id}`;
+        const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+
+        const followerIds = followers.map((f) => f.userId);
+
+        await db.notification
+          .createMany({
+            data: followerIds.map((uid) => ({
+              title: notifTitle,
+              summary: notifSummary,
+              type: 'doctor',
+              link: postLink,
+              actionText: isVideo ? 'ভিডিও দেখুন' : 'পোস্ট দেখুন',
+              targetAudience: 'USER_PRIVATE',
+              targetUserId: uid,
+              isActive: true,
+              expiresAt,
+              createdBy: `DOCTOR_${doctor.id}`,
+            })),
+          })
+          .catch(() => {});
+
+        // Send Web Push to all subscribed devices of those followers
+        const subs = await db.pushSubscription
+          .findMany({ where: { userId: { in: followerIds } } })
+          .catch(() => []);
+
+        for (const sub of subs) {
+          sendWebPushNotification(
+            { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
+            {
+              title: notifTitle,
+              body: notifSummary,
+              url: postLink,
+              tag: `doc-post-${post.id}`,
+            }
+          )
+            .then((res) => {
+              if (res.expired) {
+                db.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+              }
+            })
+            .catch(() => {});
+        }
+      }
+    } catch (notifErr) {
+      console.warn('Follower notification dispatch skipped:', notifErr);
+    }
+
     return NextResponse.json({ success: true, post });
   } catch (error: any) {
     console.error('Error creating doctor post:', error);
@@ -316,41 +408,85 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: true, sharesCount: updatedPost.sharesCount });
     }
 
-    // C. Follow / Unfollow Doctor (Authentication required)
+    // C. Follow / Unfollow Doctor (Authentication required, tracked in DoctorFollow)
     if (action === 'FOLLOW' && doctorId) {
       const session = await getSession();
-      const cookieStore = cookies();
-      const isDoctor = Boolean(cookieStore.get('cddoctor_session')?.value);
-
-      if (!session && !isDoctor) {
+      if (!session?.userId) {
         return NextResponse.json({ success: false, error: 'ফলো করতে অনুগ্রহ করে লগইন করুন।' }, { status: 401 });
       }
 
-      const updatedDoc = await db.doctor.update({
-        where: { id: doctorId },
-        data: {
-          followersCount: { increment: 1 },
-        },
+      const existing = await db.doctorFollow.findUnique({
+        where: { userId_doctorId: { userId: session.userId, doctorId } },
       });
-      return NextResponse.json({ success: true, followersCount: updatedDoc.followersCount });
+
+      if (!existing) {
+        const [, updatedDoc] = await db.$transaction([
+          db.doctorFollow.create({
+            data: { userId: session.userId, doctorId },
+          }),
+          db.doctor.update({
+            where: { id: doctorId },
+            data: { followersCount: { increment: 1 } },
+            select: { followersCount: true },
+          }),
+        ]);
+        return NextResponse.json({
+          success: true,
+          isFollowing: true,
+          followersCount: updatedDoc.followersCount,
+        });
+      }
+
+      const currentDoc = await db.doctor.findUnique({
+        where: { id: doctorId },
+        select: { followersCount: true },
+      });
+      return NextResponse.json({
+        success: true,
+        isFollowing: true,
+        followersCount: currentDoc?.followersCount ?? 0,
+      });
     }
 
     if (action === 'UNFOLLOW' && doctorId) {
       const session = await getSession();
-      const cookieStore = cookies();
-      const isDoctor = Boolean(cookieStore.get('cddoctor_session')?.value);
-
-      if (!session && !isDoctor) {
+      if (!session?.userId) {
         return NextResponse.json({ success: false, error: 'অনুগ্রহ করে লগইন করুন।' }, { status: 401 });
       }
 
-      const doc = await db.doctor.findUnique({ where: { id: doctorId }, select: { followersCount: true } });
-      const newCount = Math.max(0, (doc?.followersCount || 1) - 1);
-      const updatedDoc = await db.doctor.update({
-        where: { id: doctorId },
-        data: { followersCount: newCount },
+      const existing = await db.doctorFollow.findUnique({
+        where: { userId_doctorId: { userId: session.userId, doctorId } },
       });
-      return NextResponse.json({ success: true, followersCount: updatedDoc.followersCount });
+
+      const doc = await db.doctor.findUnique({
+        where: { id: doctorId },
+        select: { followersCount: true },
+      });
+
+      if (existing) {
+        const newCount = Math.max(0, (doc?.followersCount || 1) - 1);
+        const [, updatedDoc] = await db.$transaction([
+          db.doctorFollow.delete({
+            where: { userId_doctorId: { userId: session.userId, doctorId } },
+          }),
+          db.doctor.update({
+            where: { id: doctorId },
+            data: { followersCount: newCount },
+            select: { followersCount: true },
+          }),
+        ]);
+        return NextResponse.json({
+          success: true,
+          isFollowing: false,
+          followersCount: updatedDoc.followersCount,
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        isFollowing: false,
+        followersCount: doc?.followersCount ?? 0,
+      });
     }
 
     return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { createAppointmentNotification } from '@/lib/notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -319,6 +320,17 @@ export async function POST(request: Request) {
 
       return created;
     });
+
+    createAppointmentNotification({
+      patientPhone: patientPhone.trim(),
+      patientName: patientName.trim(),
+      doctorName: doctor.name,
+      hospitalName: resolvedHospitalName,
+      serialNumber: newAppointment.serialNumber ?? 1,
+      appointmentCode: newAppointment.appointmentCode,
+      appointmentDate: date,
+      roomNumber: resolvedRoom,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

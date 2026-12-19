@@ -223,6 +223,19 @@ model Doctor {
   assistants         HospitalStaff[]
   followersCount     Int              @default(0)
   posts              DoctorPost[]
+  followers          DoctorFollow[]
+}
+
+model DoctorFollow {
+  id        String   @id @default(uuid())
+  userId    String
+  doctorId  String
+  doctor    Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, doctorId])
+  @@index([userId])
+  @@index([doctorId])
 }
 
 model DoctorPost {
@@ -608,6 +621,98 @@ model PrescriptionTemplate {
   createdAt   DateTime @default(now())
 
   @@index([doctorId])
+}
+
+model Notification {
+  id               String              @id @default(uuid())
+  title            String
+  summary          String
+  details          String?             // Optional JSON array of strings or detailed text
+  imageUrl         String?
+  type             String              @default("system") // system | health | blood | doctor | hospital | appointment
+  link             String?
+  actionText       String?
+  targetAudience   String              @default("ALL") // ALL | PATIENTS | DOCTORS | HOSPITALS | USER_PRIVATE
+  targetUserId     String?
+  targetPhone      String?             // Normalized 11-digit phone e.g. 017XXXXXXXX for private serial notifications
+  targetHospitalId String?
+  targetDoctorId   String?
+  targetDistrict   String?
+  isActive         Boolean             @default(true)
+  expiresAt        DateTime?
+  createdBy        String?
+  createdAt        DateTime            @default(now())
+
+  states           NotificationState[]
+
+  @@index([targetAudience, isActive, createdAt])
+  @@index([targetPhone])
+  @@index([targetUserId])
+  @@index([targetHospitalId])
+  @@index([targetDoctorId])
+  @@index([expiresAt])
+}
+
+model NotificationState {
+  id             String       @id @default(uuid())
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  viewerKey      String       // e.g. "user:<id>", "doctor:<id>", "hospital:<id>"
+  isRead         Boolean      @default(false)
+  isDeleted      Boolean      @default(false)
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([notificationId, viewerKey])
+  @@index([viewerKey, isDeleted])
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String?
+  userPhone String?
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userPhone])
+}
+
+model MedReminderDispatch {
+  id            String   @id @default(uuid())
+  scheduleId    String
+  date          String   // YYYY-MM-DD
+  scheduledTime String   // HH:mm
+  attempt       Int      // 1 = exact time, 2 = +15m, 3 = +30m, 4 = +45m
+  createdAt     DateTime @default(now())
+
+  @@unique([scheduleId, date, scheduledTime, attempt])
+  @@index([date, scheduledTime])
+}
+
+model Ambulance {
+  id              String   @id @default(uuid())
+  name            String
+  type            String   @default("AC") // ICU | AC | NON_AC | FREEZER
+  typeNameBn      String   @default("এসি অ্যাম্বুলেন্স")
+  district        String   @default("চুয়াডাঙ্গা")
+  upazila         String   @default("চুয়াডাঙ্গা সদর")
+  locationDetails String   @default("")
+  driverName      String
+  driverPhone     String
+  regNumber       String   @default("")
+  vehicleModel    String   @default("")
+  isAvailable     Boolean  @default(true)
+  facilities      String   @default("[]") // JSON array of strings
+  approxFare      String   @default("আলোচনা সাপেক্ষে")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([district, isAvailable])
+  @@index([type])
 }
 
 

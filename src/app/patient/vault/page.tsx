@@ -22,6 +22,7 @@ import {
   Printer
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import HealthQrModal from '@/components/HealthQrModal';
 
 interface VaultPrescription {
@@ -86,6 +87,7 @@ function parseMedicalNotes(notes?: string) {
 }
 
 export default function ProfessionalHealthVaultPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<'PRESCRIPTIONS' | 'REPORTS'>('PRESCRIPTIONS');
   const [prescriptions, setPrescriptions] = useState<VaultPrescription[]>([]);
   const [reports, setReports] = useState<VaultReport[]>([]);
@@ -119,7 +121,11 @@ export default function ProfessionalHealthVaultPage() {
   const fetchVaultData = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/patient/vault');
+      const res = await fetch('/api/patient/vault', { cache: 'no-store' });
+      if (res.status === 401) {
+        router.replace('/login?next=/patient/vault');
+        return;
+      }
       const data = await res.json();
       if (data.success && data.vault) {
         setPrescriptions(data.vault.prescriptions || []);
@@ -218,7 +224,7 @@ export default function ProfessionalHealthVaultPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] py-6 sm:py-10 px-4 sm:px-6 font-bengali">
+    <div className="bg-[#F4F7FB] py-5 sm:py-8 px-4 sm:px-6 font-bengali">
       <div className="max-w-3xl mx-auto space-y-5">
         
         {/* Header & Back Navigation */}

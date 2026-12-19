@@ -118,38 +118,58 @@ export default function HospitalNotificationModal({
     return list;
   };
 
-  // Load notifications from localStorage
+  // Load live notifications from DB + pending chamber requests
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
+    let active = true;
 
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed: HospitalNotificationItem[] = JSON.parse(saved);
-        // Ensure pending chamber request item is kept updated if count changed
-        const filtered = parsed.filter(item => item.id !== 'h-notif-chamber-pending');
-        if (pendingRequestsCount > 0) {
-          filtered.unshift({
-            id: 'h-notif-chamber-pending',
-            title: 'চেম্বারের নতুন আবেদন',
-            message: `${pendingRequestsCount} জন ডাক্তার আপনার হাসপাতালে চেম্বার অনুমোদনের আবেদন করেছেন। অনুগ্রহ করে ডাক্তার রোস্টার পর্যালোচনা করে অনুমোদন দিন।`,
-            type: 'request',
-            time: 'এখনই',
-            link: getHref('/hospital/dashboard/doctors'),
-            linkText: 'আবেদন অনুমোদন করুন →',
-            isRead: false,
-            priority: true,
-          });
-        }
-        setNotifications(filtered);
-      } else {
-        const fresh = generateInitialNotifications();
-        setNotifications(fresh);
-        localStorage.setItem(storageKey, JSON.stringify(fresh));
+    const loadHospitalNotifications = async () => {
+      const baseList: HospitalNotificationItem[] = [];
+      if (pendingRequestsCount > 0) {
+        baseList.push({
+          id: 'h-notif-chamber-pending',
+          title: 'চেম্বারের নতুন আবেদন',
+          message: `${pendingRequestsCount} জন ডাক্তার আপনার হাসপাতালে চেম্বার অনুমোদনের আবেদন করেছেন। অনুগ্রহ করে ডাক্তার রোস্টার পর্যালোচনা করে অনুমোদন দিন।`,
+          type: 'request',
+          time: 'এখনই',
+          link: getHref('/hospital/dashboard/doctors'),
+          linkText: 'আবেদন অনুমোদন করুন →',
+          isRead: false,
+          priority: true,
+        });
       }
-    } catch {
-      setNotifications(generateInitialNotifications());
-    }
+
+      try {
+        const res = await fetch(
+          `/api/notifications?portal=hospital${hospitalId ? `&hospitalId=${encodeURIComponent(hospitalId)}` : ''}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json();
+        if (active && data.success && Array.isArray(data.notifications)) {
+          const remoteItems: HospitalNotificationItem[] = data.notifications.map((n: any) => ({
+            id: n.id,
+            title: n.title,
+            message: n.summary || n.message,
+            type: n.type === 'doctor' ? 'request' : n.type === 'hospital' ? 'staff' : 'notice',
+            time: n.time,
+            link: n.link,
+            linkText: n.actionText || 'বিস্তারিত দেখুন →',
+            isRead: Boolean(n.isRead),
+          }));
+          setNotifications([...baseList, ...remoteItems]);
+          return;
+        }
+      } catch {}
+
+      if (active) {
+        setNotifications([...baseList, ...generateInitialNotifications().filter((i) => i.id !== 'h-notif-chamber-pending')]);
+      }
+    };
+
+    loadHospitalNotifications();
+    return () => {
+      active = false;
+    };
   }, [isOpen, pendingRequestsCount, hospitalId]);
 
   // Handle open / close animations
@@ -187,9 +207,16 @@ export default function HospitalNotificationModal({
     }, 280);
   };
 
+  const portalQuery = `portal=hospital${hospitalId ? `&hospitalId=${encodeURIComponent(hospitalId)}` : ''}`;
+
   const markAllAsRead = () => {
     const updated = notifications.map((n) => ({ ...n, isRead: true }));
     saveNotifications(updated);
+    fetch(`/api/notifications?${portalQuery}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'markAllRead' }),
+    }).catch(() => {});
   };
 
   const markSingleAsRead = (id: string) => {
@@ -197,16 +224,31 @@ export default function HospitalNotificationModal({
       n.id === id ? { ...n, isRead: true } : n
     );
     saveNotifications(updated);
+    if (id !== 'h-notif-chamber-pending') {
+      fetch(`/api/notifications?${portalQuery}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      }).catch(() => {});
+    }
   };
 
   const deleteNotification = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     const updated = notifications.filter((n) => n.id !== id);
     saveNotifications(updated);
+    if (id !== 'h-notif-chamber-pending') {
+      fetch(`/api/notifications?${portalQuery}&id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    }
   };
 
   const clearAllNotifications = () => {
     saveNotifications([]);
+    fetch(`/api/notifications?${portalQuery}&clearAll=true`, {
+      method: 'DELETE',
+    }).catch(() => {});
   };
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
