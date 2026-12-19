@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import '@/app/globals.css';
 import { usePathname } from 'next/navigation';
@@ -17,11 +17,14 @@ import {
   ShieldAlert,
   LogOut,
   ChevronRight,
-  Droplet
+  Droplet,
+  KeyRound
 } from 'lucide-react';
+import AdminChangePasswordModal from '@/components/admin/AdminChangePasswordModal';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
 
   // If on login page, render full width without sidebar
   if (pathname === '/admin/login') {
@@ -138,6 +141,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             Visit Public Platform
           </Link>
           <button
+            type="button"
+            onClick={() => setShowPasswordModal(true)}
+            className="w-full text-xs font-bold text-sky-200 hover:text-white bg-nuvicaNavy-900 hover:bg-nuvicaNavy-800 py-2.5 px-3 rounded-xl transition-all border border-sky-500/30 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <KeyRound className="w-4 h-4 text-sky-400" /> Change Password
+          </button>
+          <button
             onClick={handleLogout}
             className="w-full text-xs font-bold text-rose-300 hover:text-white bg-rose-950/40 hover:bg-rose-900/60 py-2.5 px-3 rounded-xl transition-all border border-rose-800/30 flex items-center justify-center gap-2 cursor-pointer"
           >
@@ -152,6 +162,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           {children}
         </div>
       </main>
+
+      <AdminChangePasswordModal
+        isOpen={showPasswordModal}
+        onClose={() => setShowPasswordModal(false)}
+      />
     </div>
   );
 }
