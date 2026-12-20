@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { 
   Building2, 
@@ -27,6 +27,185 @@ function formatSerialBangla(serial: number | string | null | undefined): string 
   if (isNaN(num)) return toBanglaDigits(serial);
   const padded = num < 10 ? `0${num}` : `${num}`;
   return toBanglaDigits(padded);
+}
+
+interface QueueSlotItem {
+  appt: any;
+  role: 'active' | 'next' | 'after';
+}
+
+function AnimatedQueueSlots({
+  activeAppt,
+  waitingAppts,
+  isCalling,
+  isFocused = false,
+}: {
+  activeAppt: any;
+  waitingAppts: any[];
+  isCalling: boolean;
+  isFocused?: boolean;
+}) {
+  const maxTotal = isFocused ? 8 : 3;
+  const slots: QueueSlotItem[] = [];
+  if (activeAppt) slots.push({ appt: activeAppt, role: 'active' });
+  const remainingSlots = maxTotal - slots.length;
+  waitingAppts.slice(0, remainingSlots).forEach((appt, idx) => {
+    slots.push({
+      appt,
+      role: idx === 0 ? 'next' : 'after',
+    });
+  });
+
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const prevRectsRef = useRef<Map<string, DOMRect>>(new Map());
+  const isFirstRenderRef = useRef(true);
+
+  const slotSignature = slots.map((s) => `${s.appt.id}:${s.role}`).join('|');
+
+  useLayoutEffect(() => {
+    const nextRects = new Map<string, DOMRect>();
+    rowRefs.current.forEach((el, id) => {
+      nextRects.set(id, el.getBoundingClientRect());
+    });
+
+    if (!isFirstRenderRef.current) {
+      rowRefs.current.forEach((el, id) => {
+        const newRect = nextRects.get(id);
+        const prevRect = prevRectsRef.current.get(id);
+        if (!newRect) return;
+
+        if (prevRect) {
+          const dy = prevRect.top - newRect.top;
+          if (Math.abs(dy) > 1) {
+            el.style.transition = 'none';
+            el.style.transform = `translateY(${dy}px)`;
+            el.getBoundingClientRect();
+            requestAnimationFrame(() => {
+              el.style.transition =
+                'transform 950ms cubic-bezier(0.16, 1, 0.3, 1), background-color 750ms ease, border-color 750ms ease';
+              el.style.transform = 'translateY(0)';
+            });
+          }
+        } else {
+          el.style.transition = 'none';
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(18px) scale(0.98)';
+          el.getBoundingClientRect();
+          requestAnimationFrame(() => {
+            el.style.transition =
+              'transform 950ms cubic-bezier(0.16, 1, 0.3, 1), opacity 850ms ease-out, background-color 750ms ease, border-color 750ms ease';
+            el.style.opacity = '1';
+            el.style.transform = 'translateY(0) scale(1)';
+          });
+        }
+      });
+    }
+
+    isFirstRenderRef.current = false;
+    prevRectsRef.current = nextRects;
+  }, [slotSignature]);
+
+  if (slots.length === 0) {
+    return (
+      <div className={`p-3 sm:p-4 flex-1 grid ${isFocused ? 'grid-rows-8' : 'grid-rows-3'} gap-2.5 min-h-0 bg-white`}>
+        <div className={`${isFocused ? 'row-span-8' : 'row-span-3'} flex items-center justify-center text-slate-400 font-semibold text-base sm:text-lg`}>
+          চেম্বার অপেক্ষমাণ
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`${
+        isFocused ? 'p-4 sm:p-5 grid-rows-8 gap-2' : 'p-3 sm:p-4 grid-rows-3 gap-2.5'
+      } flex-1 grid min-h-0 bg-white overflow-hidden`}
+    >
+      {slots.map(({ appt, role }) => {
+        const isActive = role === 'active';
+        const isNext = role === 'next';
+
+        return (
+          <div
+            key={appt.id}
+            ref={(el) => {
+              if (el) rowRefs.current.set(appt.id, el);
+              else rowRefs.current.delete(appt.id);
+            }}
+            className={`h-full flex items-center justify-between gap-3 ${
+              isFocused ? 'px-4 sm:px-5 rounded-2xl' : 'px-3.5 sm:px-4 rounded-2xl'
+            } border transition-colors duration-700 will-change-transform ${
+              isActive
+                ? isCalling
+                  ? 'bg-[#F0F7FF] border-sky-100/50'
+                  : 'bg-sky-50/60 border-sky-100/40'
+                : isNext
+                ? 'bg-slate-50/80 border-slate-200/70'
+                : 'bg-slate-50/50 border-slate-100'
+            }`}
+          >
+            <div className={`flex items-center ${isFocused ? 'gap-4' : 'gap-3.5'} min-w-0`}>
+              <span
+                className={`text-center shrink-0 transition-colors duration-300 ${
+                  isFocused
+                    ? isActive
+                      ? isCalling
+                        ? 'min-w-[60px] sm:min-w-[68px] text-2xl sm:text-3xl font-black px-3.5 py-1 rounded-xl bg-[#649DD3] text-white'
+                        : 'min-w-[60px] sm:min-w-[68px] text-2xl sm:text-3xl font-black px-3.5 py-1 rounded-xl bg-white text-slate-900 border border-sky-200'
+                      : isNext
+                      ? 'min-w-[60px] sm:min-w-[68px] text-xl sm:text-2xl font-extrabold px-3.5 py-1 rounded-xl bg-white border border-sky-200 text-[#2B6CB0]'
+                      : 'min-w-[60px] sm:min-w-[68px] text-xl sm:text-2xl font-bold px-3.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-600'
+                    : isActive
+                    ? isCalling
+                      ? 'min-w-[54px] sm:min-w-[60px] text-2xl sm:text-3xl font-black px-3 py-1.5 rounded-xl bg-[#649DD3] text-white'
+                      : 'min-w-[54px] sm:min-w-[60px] text-2xl sm:text-3xl font-black px-3 py-1.5 rounded-xl bg-white text-slate-900 border border-sky-200'
+                    : isNext
+                    ? 'min-w-[54px] sm:min-w-[60px] text-xl sm:text-2xl font-extrabold px-3 py-1 rounded-xl bg-white border border-sky-200 text-[#2B6CB0]'
+                    : 'min-w-[54px] sm:min-w-[60px] text-xl sm:text-2xl font-bold px-3 py-1 rounded-xl bg-white border border-slate-200 text-slate-600'
+                }`}
+              >
+                {formatSerialBangla(appt.serialNumber)}
+              </span>
+              <span
+                className={`truncate transition-colors duration-300 ${
+                  isFocused
+                    ? isActive
+                      ? 'text-lg sm:text-xl xl:text-2xl font-extrabold text-slate-900'
+                      : isNext
+                      ? 'text-base sm:text-lg xl:text-xl font-bold text-slate-800'
+                      : 'text-base sm:text-lg xl:text-xl font-semibold text-slate-700'
+                    : isActive
+                    ? 'text-base sm:text-lg xl:text-xl font-extrabold text-slate-900'
+                    : isNext
+                    ? 'text-base sm:text-lg font-bold text-slate-800'
+                    : 'text-base sm:text-lg font-semibold text-slate-700'
+                }`}
+              >
+                {appt.patientName || 'রোগী'}
+              </span>
+            </div>
+
+            {isActive ? (
+              <span className={`relative flex shrink-0 ${isFocused ? 'h-3.5 w-3.5' : 'h-3 w-3'}`}>
+                {isCalling && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#649DD3] opacity-75" />
+                )}
+                <span className={`relative inline-flex rounded-full bg-[#649DD3] ${isFocused ? 'h-3.5 w-3.5' : 'h-3 w-3'}`} />
+              </span>
+            ) : isNext ? (
+              <span className="w-[68px] text-left text-xs font-bold text-[#3B82C4] bg-sky-50 px-2.5 py-1 rounded-lg shrink-0">
+                পরবর্তী
+              </span>
+            ) : (
+              <span className="w-[68px] text-left text-xs font-semibold text-slate-400 px-2.5 py-1 shrink-0">
+                এরপর
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 // Web Audio Calling Chime
@@ -74,6 +253,7 @@ function HospitalTvDisplayContent() {
   const [loading, setLoading] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [focusedDoctorId, setFocusedDoctorId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState<string>('');
   const [currentDate, setCurrentDate] = useState<string>('');
   const prevCallingIdsRef = useRef<Set<string>>(new Set());
@@ -154,6 +334,17 @@ function HospitalTvDisplayContent() {
     return () => clearInterval(interval);
   }, [fetchTvQueue]);
 
+  // Escape exits single-doctor focus mode
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && focusedDoctorId) {
+        setFocusedDoctorId(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [focusedDoctorId]);
+
   // Fullscreen Toggle
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -165,204 +356,269 @@ function HospitalTvDisplayContent() {
     }
   };
 
+  const isSingleModeActive = Boolean(
+    focusedDoctorId && doctors.some((d) => d.id === focusedDoctorId)
+  );
+
   return (
-    <div className="min-h-screen bg-slate-950 text-white font-bengali flex flex-col justify-between select-none overflow-hidden">
-      
-      {/* Top TV Header Bar */}
-      <header className="bg-slate-900/90 border-b border-slate-800 px-6 py-3 flex items-center justify-between backdrop-blur-md">
-        
-        {/* Hospital Branding */}
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-sky-600 flex items-center justify-center font-black text-white shadow-md">
-            <Building2 className="w-7 h-7" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-black uppercase tracking-widest text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20">
-                লাইভ লবি ওপিডি ডিসপ্লে
-              </span>
-              <span className="text-xs text-slate-400 font-bold">চুয়াডাঙ্গা</span>
+    <div className={`min-h-screen ${isSingleModeActive ? 'bg-white' : 'bg-[#F4F8FC]'} text-slate-800 antialiased flex flex-col justify-between select-none overflow-hidden`}>
+      {/* Top TV Branding & Clock Bar (Sky-Blue #649DD3) */}
+      <header className="bg-[#649DD3] px-6 py-3 flex items-center justify-between gap-4 shadow-xs shrink-0">
+        {/* Left: Hospital Logo (Circle) & Name */}
+        <div className="flex items-center gap-3 min-w-0">
+          {hospital?.logoUrl || hospital?.id ? (
+            <img
+              src={hospital.logoUrl || `/api/media/image?type=hospital-logo&id=${encodeURIComponent(hospital.id)}`}
+              alt={hospital.name || 'Hospital Logo'}
+              className="w-11 h-11 rounded-full object-cover border-2 border-white/70 bg-white shadow-xs shrink-0"
+            />
+          ) : (
+            <div className="w-11 h-11 rounded-full bg-white/20 border border-white/40 flex items-center justify-center font-black text-white shrink-0">
+              <Building2 className="w-6 h-6" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-tight">
-              {hospital?.name || 'হাসপাতাল সেন্ট্রাল চেম্বার'}
-            </h1>
-          </div>
+          )}
+          <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight truncate">
+            {hospital?.name || 'হাসপাতাল সেন্ট্রাল চেম্বার'}
+          </h1>
         </div>
 
-        {/* Live Clock & Controls */}
-        <div className="flex items-center gap-4">
-          <div className="text-right hidden sm:block">
-            <div className="text-xl font-black text-amber-300 font-mono tracking-wider">
-              {currentTime}
-            </div>
-            <div className="text-xs text-slate-400 font-bold">
-              {currentDate}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSoundEnabled(!soundEnabled)}
-              className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-                soundEnabled
-                  ? 'bg-sky-500/20 border-sky-500/40 text-sky-400 hover:bg-sky-500/30'
-                  : 'bg-slate-800 border-slate-700 text-slate-500 hover:text-slate-400'
-              }`}
-              title={soundEnabled ? 'সাউন্ড চালু আছে' : 'সাউন্ড বন্ধ'}
-            >
-              {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer"
-              title="ফুলস্ক্রিন (F11)"
-            >
-              {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
-            </button>
-          </div>
+        {/* Right: CD Doctors Logo & Brand Name */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <img
+            src="/logo.png"
+            alt="CD Doctors"
+            className="w-9 h-9 rounded-full object-cover bg-white border border-white/60 shrink-0"
+          />
+          <span className="text-base sm:text-lg font-extrabold text-white tracking-tight">
+            CD Doctors
+          </span>
         </div>
-
       </header>
 
-      {/* Main TV Screen: Multi-Doctor Cards */}
-      <main className="flex-1 p-5 sm:p-6 overflow-y-auto">
+      {/* Main TV Screen */}
+      <main className={`flex-1 ${isSingleModeActive ? 'p-0' : 'p-3.5 sm:p-5'} overflow-y-auto flex flex-col min-h-0`}>
         {loading ? (
-          <div className="h-full flex items-center justify-center text-slate-500 font-bold text-lg animate-pulse">
+          <div className="h-full flex items-center justify-center text-slate-400 font-semibold text-lg animate-pulse">
             লাইভ ডিসপ্লে সিঙ্ক হচ্ছে...
           </div>
         ) : doctors.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-slate-500 font-bold text-base">
+          <div className="h-full flex items-center justify-center text-slate-400 font-semibold text-base">
             বর্তমানে কোনো অ্যাক্টিভ চেম্বার পাওয়া যায়নি।
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-5">
-            {doctors.map((doc) => {
-              const activeAppt = doc.activeAppointment;
-              const isCalling = activeAppt?.queueStatus === 'CALLING';
-              const isInConsultation = activeAppt?.queueStatus === 'IN_CONSULTATION';
+          (() => {
+            const visibleDoctors = focusedDoctorId
+              ? doctors.filter((d) => d.id === focusedDoctorId)
+              : doctors;
+            const isSingleMode = Boolean(focusedDoctorId && visibleDoctors.length === 1);
 
-              // Upcoming 3 waiting serials
-              const upcomingSerials = (doc.appointments || [])
-                .filter((a: any) => a.queueStatus === 'WAITING')
-                .slice(0, 3)
-                .map((a: any) => formatSerialBangla(a.serialNumber));
+            return (
+              <div
+                className={`flex-1 min-h-0 ${
+                  isSingleMode
+                    ? 'flex flex-col animate-in fade-in zoom-in-95 duration-300'
+                    : `grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 ${
+                        visibleDoctors.length <= 6 ? 'lg:grid-rows-2' : 'auto-rows-fr'
+                      }`
+                }`}
+              >
+                {visibleDoctors.map((doc) => {
+                  const activeAppt = doc.activeAppointment;
+                  const isCalling = activeAppt?.queueStatus === 'CALLING';
+
+                  const waitingAppts = (doc.appointments || []).filter(
+                    (a: any) => a.queueStatus === 'WAITING'
+                  );
+                  const maxSlots = isSingleMode ? 8 : 3;
+                  const shownWaitingCount = activeAppt
+                    ? Math.min(waitingAppts.length, maxSlots - 1)
+                    : Math.min(waitingAppts.length, maxSlots);
+                  const remainingCount = Math.max(0, waitingAppts.length - shownWaitingCount);
+
+                  if (isSingleMode) {
+                    return (
+                      <div
+                        key={doc.id}
+                        className="bg-white flex-1 h-full grid grid-cols-1 lg:grid-cols-12 overflow-hidden min-h-0"
+                      >
+                        {/* Left Side: 8 Patients' Serials */}
+                        <div className="lg:col-span-8 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-slate-100">
+                          <AnimatedQueueSlots
+                            activeAppt={activeAppt}
+                            waitingAppts={waitingAppts}
+                            isCalling={isCalling}
+                            isFocused={true}
+                          />
+
+                          {/* Bottom Summary Bar */}
+                          <div className="px-5 sm:px-6 py-2.5 bg-white border-t border-slate-100 flex items-center justify-between text-xs sm:text-sm font-semibold text-slate-500 shrink-0">
+                            <span className="text-slate-500">
+                              {remainingCount > 0 ? `আরও ${toBanglaDigits(remainingCount)}` : 'আরও নেই'}
+                            </span>
+                            <span className="text-slate-500 shrink-0">
+                              অপেক্ষমাণ {toBanglaDigits(doc.stats?.waiting || 0)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Right Side: Doctor Photo, Name, Specialization & Degrees */}
+                        <div className="lg:col-span-4 bg-[#F8FBFF] p-6 sm:p-8 flex flex-col items-center justify-between text-center relative min-h-0">
+                          <div className="w-full flex items-center justify-end gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setFocusedDoctorId(null)}
+                              className="text-xs font-semibold text-slate-500 hover:text-slate-800 bg-white border border-slate-200/80 px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer"
+                            >
+                              সব ডাক্তার
+                            </button>
+                            <button
+                              type="button"
+                              onClick={toggleFullscreen}
+                              className="p-2 rounded-xl bg-white border border-slate-200/80 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                              title="ফুলস্ক্রিন (F11)"
+                            >
+                              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                            </button>
+                          </div>
+
+                          <div className="flex-1 flex flex-col items-center justify-center w-full max-w-md py-2">
+                            <div className="aspect-square w-72 sm:w-80 xl:w-[340px] 2xl:w-[400px] rounded-[40px] sm:rounded-[48px] overflow-hidden bg-white shrink-0">
+                              {doc.photoUrl ? (
+                                <img
+                                  src={doc.photoUrl}
+                                  alt={doc.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center bg-sky-50 text-sky-600">
+                                  <Stethoscope className="w-20 h-20" />
+                                </div>
+                              )}
+                            </div>
+
+                            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-snug mt-5">
+                              {doc.name}
+                            </h2>
+
+                            <span className="inline-block text-sm sm:text-base font-bold text-[#2B6CB0] bg-sky-100/70 px-4 py-1 rounded-full mt-2.5">
+                              {doc.specialization}
+                            </span>
+
+                            {doc.degrees && (
+                              <p className="text-xs sm:text-sm xl:text-[15px] text-slate-600 font-medium mt-3 leading-relaxed line-clamp-3 max-w-sm">
+                                {doc.degrees}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="h-4 shrink-0" />
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={doc.id}
+                      onClick={() => setFocusedDoctorId(doc.id)}
+                      title="ফুল স্ক্রিনে দেখতে ক্লিক করুন"
+                      className={`rounded-3xl bg-white transition-all duration-300 flex flex-col justify-between overflow-hidden min-h-0 cursor-pointer ${
+                        isCalling
+                          ? 'border border-sky-200/85'
+                          : 'border border-slate-200/80'
+                      }`}
+                    >
+                      
+                      {/* Doctor Info Header */}
+                      <div className="px-4 sm:px-5 py-3 border-b border-slate-100 bg-[#F8FBFF] shrink-0">
+                        <div className="min-w-0">
+                          <h2 className="text-lg sm:text-xl xl:text-2xl font-extrabold text-slate-900 leading-snug truncate">
+                            {doc.name}
+                          </h2>
+                          <p className="text-xs sm:text-sm font-semibold text-[#3B82C4] truncate mt-0.5">
+                            {doc.specialization}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* 3-Patient Queue Display (Symmetrical 3-Row Smooth FLIP Animated Grid) */}
+                      <AnimatedQueueSlots
+                        activeAppt={activeAppt}
+                        waitingAppts={waitingAppts}
+                        isCalling={isCalling}
+                        isFocused={false}
+                      />
+
+                      {/* Upcoming Queue Bottom Bar */}
+                      <div className="px-4 sm:px-5 py-2 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500 shrink-0">
+                        <span className="text-slate-500">
+                          {remainingCount > 0 ? `আরও ${toBanglaDigits(remainingCount)}` : 'আরও নেই'}
+                        </span>
+
+                        <span className="text-slate-500 shrink-0">
+                          অপেক্ষমাণ {toBanglaDigits(doc.stats?.waiting || 0)}
+                        </span>
+                      </div>
+
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()
+        )}
+      </main>
+
+      {/* Bottom Sky-Blue Ad / Notice Ticker Bar + Clock on Right */}
+      <footer className="bg-[#649DD3] text-white py-2 px-5 sm:px-6 flex items-center justify-between gap-4 shrink-0 border-t border-white/15">
+        <style jsx>{`
+          @keyframes tvTickerLoop {
+            0% {
+              transform: translateX(0%);
+            }
+            100% {
+              transform: translateX(-50%);
+            }
+          }
+          .tv-ticker-track {
+            display: flex;
+            width: max-content;
+            animation: tvTickerLoop 34s linear infinite;
+          }
+        `}</style>
+
+        {/* Left: Continuous Scrolling Ticker */}
+        <div className="flex-1 min-w-0 overflow-hidden">
+          <div className="tv-ticker-track items-center">
+            {[0, 1].map((dupIdx) => {
+              const customNotice = hospital?.noticeText?.trim();
+              const tickerText = customNotice
+                ? `${customNotice}   •   ২৪ ঘণ্টা জরুরি বিভাগ, আধুনিক ডায়াগনস্টিক ল্যাব ও বিশেষজ্ঞ ডাক্তার সেবা চালু রয়েছে   •   ${hospital?.name || 'আমাদের হাসপাতালে'} আপনাকে স্বাগতম`
+                : `${hospital?.name || 'আমাদের হাসপাতালে'} আপনাকে স্বাগতম   •   ২৪ ঘণ্টা জরুরি বিভাগ ও অ্যাম্বুলেন্স সেবা চালু রয়েছে   •   আধুনিক প্যাথলজি, ডিজিটাল এক্স-রে, আল্ট্রাসনোগ্রাম ও ইসিজি পরীক্ষা নিয়মিত করা হয়   •   সিরিয়াল অনুযায়ী নির্ধারিত সময়ে চেম্বারে প্রবেশ করুন`;
 
               return (
                 <div
-                  key={doc.id}
-                  className={`rounded-3xl border transition-all flex flex-col justify-between overflow-hidden shadow-lg ${
-                    isCalling
-                      ? 'bg-amber-950/40 border-amber-500/80 ring-2 ring-amber-500/30'
-                      : isInConsultation
-                      ? 'bg-sky-950/40 border-sky-500/70 ring-1 ring-sky-500/20'
-                      : 'bg-slate-900/80 border-slate-800'
-                  }`}
+                  key={dupIdx}
+                  className="flex items-center whitespace-nowrap text-sm sm:text-base font-bold tracking-wide px-6"
                 >
-                  
-                  {/* Doctor Info Header */}
-                  <div className="p-5 border-b border-slate-800/80 flex items-start justify-between gap-3 bg-slate-900/60">
-                    <div className="space-y-0.5">
-                      <span className="text-xs font-black text-sky-400 bg-sky-950/90 px-2.5 py-1 rounded-lg border border-sky-800/60 inline-block mb-1">
-                        {doc.chamberRoom || 'চেম্বার রুম'}
-                      </span>
-                      <h2 className="text-lg sm:text-xl font-black text-white leading-tight">
-                        {doc.name}
-                      </h2>
-                      <p className="text-xs font-bold text-slate-400 line-clamp-1">
-                        {doc.specialization}
-                      </p>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <span className="text-xs font-black text-emerald-400 bg-emerald-950/80 border border-emerald-800/60 px-2 py-0.5 rounded-md block">
-                        মোট {toBanglaDigits(doc.stats?.total || 0)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Central Serial Display Box */}
-                  <div className="p-6 text-center space-y-2 flex-1 flex flex-col items-center justify-center">
-                    <span className="text-xs font-black uppercase tracking-widest text-slate-400 block">
-                      {isCalling
-                        ? '📢 চেম্বারে প্রবেশ করুন'
-                        : isInConsultation
-                        ? '🩺 পরামর্শ চলছে'
-                        : 'বর্তমান চলমান সিরিয়াল'}
-                    </span>
-
-                    {doc.runningSerial ? (
-                      <div className="flex flex-col items-center gap-1">
-                        <div
-                          className={`text-6xl sm:text-7xl font-black tracking-tight px-6 py-2 rounded-3xl transition-all ${
-                            isCalling
-                              ? 'text-amber-300 bg-amber-500/20 border-2 border-amber-400 animate-pulse scale-105'
-                              : 'text-sky-300 bg-sky-500/10 border border-sky-400/40'
-                          }`}
-                        >
-                          {formatSerialBangla(doc.runningSerial)}
-                        </div>
-                        {activeAppt?.patientName && (
-                          <div className="text-base sm:text-lg font-black text-slate-200 mt-1">
-                            {activeAppt.patientName}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="py-4 text-slate-500 font-black text-xl">
-                        চেম্বার অপেক্ষমাণ
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Upcoming Queue Bottom Bar */}
-                  <div className="p-4 bg-slate-950/80 border-t border-slate-800/80 flex items-center justify-between text-xs font-bold text-slate-400">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-slate-500">পরবর্তী সিরিয়াল:</span>
-                      {upcomingSerials.length > 0 ? (
-                        <div className="flex items-center gap-1">
-                          {upcomingSerials.map((s: any, idx: number) => (
-                            <span
-                              key={idx}
-                              className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 font-mono font-black"
-                            >
-                              {s}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-600">আর কেউ নেই</span>
-                      )}
-                    </div>
-
-                    <span className="text-slate-400 font-black">
-                      অপেক্ষমাণ: <span className="text-amber-400">{toBanglaDigits(doc.stats?.waiting || 0)}</span>
-                    </span>
-                  </div>
-
+                  <span>{tickerText}</span>
+                  <span className="mx-8 text-white/60">•</span>
                 </div>
               );
             })}
           </div>
-        )}
-      </main>
+        </div>
 
-      {/* Bottom Ticker Footer */}
-      <footer className="bg-slate-900 border-t border-slate-800 px-6 py-3 flex items-center justify-between text-xs font-bold text-slate-400">
-        <div className="flex items-center gap-2 text-sky-400 font-black">
-          <Activity className="w-4 h-4 animate-pulse" />
-          <span>CD Doctors সেন্ট্রাল লাইভ কিউ ডিসপ্লে</span>
-        </div>
-        <div className="text-slate-400 hidden sm:block">
-          রোগীর সুবিধা ও শৃঙ্খলা রক্ষায় সিরিয়াল অনুযায়ী নির্ধারিত সময়ে চেম্বারে প্রবেশ করুন।
-        </div>
-        <div className="text-amber-400 font-mono font-bold">
-          LIVE SYNC
+        {/* Right: Time & Date */}
+        <div className="text-right shrink-0 pl-4 border-l border-white/20">
+          <div className="text-base sm:text-lg font-black text-white font-mono tracking-wider leading-tight">
+            {currentTime}
+          </div>
+          <div className="text-[11px] text-white/85 font-semibold">
+            {currentDate}
+          </div>
         </div>
       </footer>
-
     </div>
   );
 }

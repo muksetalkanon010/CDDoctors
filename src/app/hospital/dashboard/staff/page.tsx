@@ -1,24 +1,28 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   Users,
   UserPlus,
-  Search,
   KeyRound,
   Trash2,
   CheckCircle2,
-  XCircle,
   AlertCircle,
-  Shield,
   Phone,
-  UserCheck,
   Stethoscope,
   Building2,
-  RotateCcw
+  RefreshCw,
+  ChevronLeft,
+  Menu,
+  Activity,
+  Tv,
+  Settings,
+  ExternalLink,
+  Home,
+  LogOut
 } from 'lucide-react';
-import HospitalPortalNavbar from '@/components/hospital/HospitalPortalNavbar';
 import AddStaffModal from '@/components/hospital/AddStaffModal';
 import AddDoctorModal from '@/components/hospital/AddDoctorModal';
 
@@ -33,12 +37,32 @@ function StaffPageContent() {
   const [approvedDoctors, setApprovedDoctors] = useState<any[]>([]);
   const [staffList, setStaffList] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [staffActionId, setStaffActionId] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Modals
+  // Modals & Navigation Menu
   const [showAddStaffModal, setShowAddStaffModal] = useState(false);
   const [showAddDoctorModal, setShowAddDoctorModal] = useState(false);
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const optionsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (optionsMenuRef.current && !optionsMenuRef.current.contains(e.target as Node)) {
+        setShowOptionsMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {}
+    router.push('/login');
+  };
 
   const loadData = async (hId?: string) => {
     setLoading(true);
@@ -71,6 +95,14 @@ function StaffPageContent() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    const minSpin = new Promise((r) => setTimeout(r, 500));
+    await Promise.all([loadData(selectedHospitalId), minSpin]);
+    setRefreshing(false);
   };
 
   useEffect(() => {
@@ -155,51 +187,205 @@ function StaffPageContent() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 font-bengali pb-16">
+    <div className="min-h-screen bg-[#F8FAFC] pb-24 text-slate-800 font-sans">
       
-      {/* Top Navbar */}
-      <HospitalPortalNavbar
-        hospital={hospitalData}
-        hospitalsList={hospitalsList}
-        onHospitalChange={handleHospitalChange}
-        onOpenAddDoctor={() => setShowAddDoctorModal(true)}
-        onOpenAddStaff={() => setShowAddStaffModal(true)}
-      />
+      {/* Compact Blue Header Bar (Matches OPD Desk & Settings) */}
+      <div className="sticky top-0 z-50 select-none w-full bg-[#649DD3] rounded-b-[18px] sm:rounded-b-[20px] shadow-xs">
+        <div className="max-w-7xl mx-auto pt-3 pb-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between">
+            
+            {/* Back Button */}
+            <button
+              type="button"
+              onClick={() => router.push(`/hospital/dashboard?hospitalId=${selectedHospitalId}`)}
+              className="w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white flex items-center justify-center backdrop-blur-md transition-all active:scale-95 border border-white/25 cursor-pointer shrink-0"
+              aria-label="Back"
+              title="Back to Dashboard"
+            >
+              <ChevronLeft className="w-4 h-4 text-white" />
+            </button>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+            {/* Centered Page Title */}
+            <div className="text-center min-w-0 px-2 flex-1">
+              <h1 className="text-base sm:text-lg font-bold text-white tracking-wide truncate">
+                Staff Management
+              </h1>
+            </div>
+
+            {/* Options Menu Button */}
+            <div className="relative" ref={optionsMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowOptionsMenu(!showOptionsMenu)}
+                className="w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center backdrop-blur-md transition-all active:scale-95 border border-white/25 cursor-pointer shrink-0"
+                aria-label="Menu"
+                title="Navigation Menu"
+              >
+                <Menu className="w-4 h-4 text-white" />
+              </button>
+
+              {showOptionsMenu && (
+                <div
+                  className="absolute right-0 top-[calc(100%+8px)] w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in zoom-in-95 duration-150"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {hospitalsList.length > 1 && (
+                    <div className="px-3.5 py-2 border-b border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                        Switch Hospital
+                      </span>
+                      <select
+                        value={selectedHospitalId}
+                        onChange={(e) => handleHospitalChange(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-slate-50 outline-none cursor-pointer truncate"
+                      >
+                        {hospitalsList.map((h) => (
+                          <option key={h.id} value={h.id}>
+                            {h.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="px-3.5 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Quick Navigation
+                  </div>
+
+                  <Link
+                    href={`/hospital/dashboard?hospitalId=${selectedHospitalId}`}
+                    onClick={() => setShowOptionsMenu(false)}
+                    className="w-full px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800 flex items-center gap-2.5 transition-colors"
+                  >
+                    <Building2 className="w-4 h-4 text-sky-600" />
+                    <span>Overview Dashboard</span>
+                  </Link>
+
+                  <Link
+                    href={`/hospital/dashboard/doctors?hospitalId=${selectedHospitalId}`}
+                    onClick={() => setShowOptionsMenu(false)}
+                    className="w-full px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800 flex items-center gap-2.5 transition-colors"
+                  >
+                    <Stethoscope className="w-4 h-4 text-emerald-600" />
+                    <span>Specialist Doctors</span>
+                  </Link>
+
+                  <Link
+                    href={`/hospital/reception?hospitalId=${selectedHospitalId}`}
+                    onClick={() => setShowOptionsMenu(false)}
+                    className="w-full px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800 flex items-center gap-2.5 transition-colors"
+                  >
+                    <Users className="w-4 h-4 text-blue-600" />
+                    <span>Reception & OPD Queue</span>
+                  </Link>
+
+                  <Link
+                    href={`/hospital/dashboard/tests?hospitalId=${selectedHospitalId}`}
+                    onClick={() => setShowOptionsMenu(false)}
+                    className="w-full px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800 flex items-center gap-2.5 transition-colors"
+                  >
+                    <Activity className="w-4 h-4 text-purple-600" />
+                    <span>Diagnostic & Lab Tests</span>
+                  </Link>
+
+                  <Link
+                    href={`/hospital/tv-display?hospitalId=${selectedHospitalId}`}
+                    target="_blank"
+                    onClick={() => setShowOptionsMenu(false)}
+                    className="w-full px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-800 flex items-center gap-2.5 transition-colors"
+                  >
+                    <Tv className="w-4 h-4 text-amber-500" />
+                    <span>Waiting Lounge TV Display</span>
+                  </Link>
+
+                  <Link
+                    href={`/hospital/dashboard/settings?hospitalId=${selectedHospitalId}`}
+                    onClick={() => setShowOptionsMenu(false)}
+                    className="w-full px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800 flex items-center gap-2.5 transition-colors"
+                  >
+                    <Settings className="w-4 h-4 text-slate-500" />
+                    <span>Hospital Settings</span>
+                  </Link>
+
+                  {hospitalData?.slug && (
+                    <div className="border-t border-slate-100 mt-1 pt-1">
+                      <Link
+                        href={`/hospitals/${hospitalData.slug}`}
+                        target="_blank"
+                        onClick={() => setShowOptionsMenu(false)}
+                        className="w-full px-4 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-50 flex items-center gap-2 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>View Public Profile</span>
+                      </Link>
+                    </div>
+                  )}
+
+                  <div className="border-t border-slate-100 mt-1 pt-1 space-y-0.5">
+                    <Link
+                      href="/"
+                      onClick={() => setShowOptionsMenu(false)}
+                      className="w-full px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                    >
+                      <Home className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Return to Website</span>
+                    </Link>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowOptionsMenu(false);
+                        handleLogout();
+                      }}
+                      className="w-full px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    >
+                      <LogOut className="w-3.5 h-3.5 text-rose-600" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 space-y-5">
         
         {/* Title & Action Strip */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/80 shadow-2xs">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800">
-                স্টাফ ও একাউন্ট কন্ট্রোল
-              </span>
-              <span className="text-xs font-bold text-slate-400">
-                মোট কর্মকর্তা: {staffList.length} জন
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
-              রিসেপশনিস্ট ও সহকারী স্টাফ ম্যানেজমেন্ট
+        <div className="flex items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-2xs">
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-xl font-black text-slate-900 truncate">
+              Staff Management
             </h1>
+            <p className="text-xs font-medium text-slate-400 mt-0.5">
+              Total Staff: {staffList.length}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowAddStaffModal(true)}
-              className="py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all shadow-xs flex items-center gap-2 cursor-pointer"
+              className="py-2 sm:py-2.5 px-3.5 sm:px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
-              <UserPlus className="w-4 h-4 text-sky-400" />
-              <span>নতুন স্টাফ নিয়োগ করুন</span>
+              <UserPlus className="w-4 h-4" />
+              <span>Add Staff</span>
             </button>
             <button
               type="button"
-              onClick={() => loadData()}
-              className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="রিফ্রেশ"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className={`p-2 sm:p-2.5 rounded-xl text-xs font-bold flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-90 ${
+                refreshing
+                  ? 'bg-sky-50 text-sky-600 ring-2 ring-sky-500/20'
+                  : 'bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-600'
+              }`}
+              title="Refresh"
+              aria-label="Refresh staff list"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RefreshCw className={`w-4 h-4 transition-transform duration-300 ${refreshing ? 'animate-spin text-sky-600' : ''}`} />
             </button>
           </div>
         </div>
@@ -228,58 +414,32 @@ function StaffPageContent() {
           </div>
         )}
 
-        {/* Informational Dual-Role Helper Banner */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <div className="p-4 rounded-2xl bg-sky-50/60 border border-sky-100 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0 text-xs font-black">
-              ১
-            </div>
-            <div>
-              <h3 className="font-bold text-xs text-sky-950">সেন্ট্রাল রিসেপশনিস্ট পদবী:</h3>
-              <p className="text-[11.5px] text-slate-600 pt-0.5 leading-relaxed">
-                এই স্টাফ পুরো হাসপাতালের সকল ডাক্তারের ওপিডি কাউন্টার পরিচালনা করতে পারবে এবং সাধারণ রোগীদের টোকেন ও সিরিয়াল দিতে পারবে।
-              </p>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-100 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 text-xs font-black">
-              ২
-            </div>
-            <div>
-              <h3 className="font-bold text-xs text-indigo-950">ডাক্তারের ব্যক্তিগত সহকারী পদবী:</h3>
-              <p className="text-[11.5px] text-slate-600 pt-0.5 leading-relaxed">
-                এই স্টাফকে যে ডাক্তারের সাথে ট্যাগ করা হবে, সে শুধুমাত্র সেই নির্দিষ্ট ডাক্তারের চেম্বার ও সিরিয়াল ডাকতে পারবে; অন্য কোনো ডাক্তারের তথ্য পাবে না।
-              </p>
-            </div>
-          </div>
-        </div>
 
         {/* Staff Table / Cards */}
         <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="text-base font-black text-slate-900">
-              নিযুক্ত সকল স্টাফ তালিকা ({staffList.length})
+            <h2 className="text-sm sm:text-base font-black text-slate-900">
+              Staff List ({staffList.length})
             </h2>
             <button
               type="button"
               onClick={() => setShowAddStaffModal(true)}
-              className="text-xs font-bold text-sky-700 hover:underline cursor-pointer"
+              className="text-xs font-bold text-sky-600 hover:text-sky-700 hover:underline cursor-pointer"
             >
-              + নতুন স্টাফ
+              + Add Staff
             </button>
           </div>
 
           {staffList.length === 0 ? (
             <div className="py-12 text-center text-slate-400">
               <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-xs font-bold">এখনো কোনো স্টাফ বা রিসেপশনিস্ট অ্যাকাউন্ট তৈরি করা হয়নি।</p>
+              <p className="text-xs font-semibold text-slate-500">No staff accounts added yet.</p>
               <button
                 type="button"
                 onClick={() => setShowAddStaffModal(true)}
-                className="mt-3 py-2 px-4 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800"
+                className="mt-3 py-2 px-4 rounded-xl bg-sky-600 text-white font-bold text-xs hover:bg-sky-700 transition-colors cursor-pointer"
               >
-                + প্রথম স্টাফ নিয়োগ দিন
+                + Add First Staff
               </button>
             </div>
           ) : (
@@ -291,7 +451,7 @@ function StaffPageContent() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-black text-sm">
+                      <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center font-black text-sm">
                         {staff.name?.[0] || 'S'}
                       </div>
                       <div>
@@ -310,27 +470,27 @@ function StaffPageContent() {
                         staff.isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60' : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {staff.isActive ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+                      {staff.isActive ? 'Active' : 'Inactive'}
                     </span>
                   </div>
 
                   {/* Role Details */}
                   <div className="bg-slate-50 p-2.5 rounded-xl text-xs space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">পদবী:</span>
+                      <span className="text-slate-500">Role:</span>
                       <span className="font-bold text-slate-900">
-                        {staff.role === 'CENTRAL_RECEPTIONIST' ? 'সেন্ট্রাল রিসেপশনিস্ট' : 'ডাক্তারের সহকারী'}
+                        {staff.role === 'CENTRAL_RECEPTIONIST' ? 'Central Receptionist' : 'Doctor Assistant'}
                       </span>
                     </div>
                     {staff.doctor && (
-                      <div className="flex items-center justify-between text-indigo-700 font-bold">
-                        <span>ডাক্তার:</span>
+                      <div className="flex items-center justify-between text-sky-700 font-bold">
+                        <span>Doctor:</span>
                         <span className="truncate max-w-[160px]">{staff.doctor.name}</span>
                       </div>
                     )}
                     {staff.notes && (
                       <div className="text-[11px] text-slate-400 truncate">
-                        নোট: {staff.notes}
+                        Note: {staff.notes}
                       </div>
                     )}
                   </div>
@@ -342,10 +502,10 @@ function StaffPageContent() {
                         type="button"
                         onClick={() => handleResetPassword(staff.id, staff.name)}
                         className="py-1 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                        title="পাসওয়ার্ড রিসেট"
+                        title="Reset Password"
                       >
                         <KeyRound className="w-3 h-3" />
-                        <span>পাসওয়ার্ড</span>
+                        <span>Password</span>
                       </button>
 
                       <button
@@ -354,7 +514,7 @@ function StaffPageContent() {
                         onClick={() => handleToggleStaffStatus(staff.id, staff.isActive)}
                         className="py-1 px-2.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                       >
-                        {staff.isActive ? 'নিষ্ক্রিয় করুন' : 'সক্রিয় করুন'}
+                        {staff.isActive ? 'Deactivate' : 'Activate'}
                       </button>
                     </div>
 
@@ -363,7 +523,7 @@ function StaffPageContent() {
                       disabled={staffActionId === staff.id}
                       onClick={() => handleDeleteStaff(staff.id, staff.name)}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      title="মুছে ফেলুন"
+                      title="Delete"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -382,7 +542,7 @@ function StaffPageContent() {
         isOpen={showAddStaffModal}
         onClose={() => setShowAddStaffModal(false)}
         hospitalId={selectedHospitalId}
-        hospitalName={hospitalData?.name || 'হাসপাতাল'}
+        hospitalName={hospitalData?.name || 'Hospital'}
         doctorsList={approvedDoctors}
         onStaffAdded={() => loadData(selectedHospitalId)}
       />
@@ -392,7 +552,7 @@ function StaffPageContent() {
         isOpen={showAddDoctorModal}
         onClose={() => setShowAddDoctorModal(false)}
         hospitalId={selectedHospitalId}
-        hospitalName={hospitalData?.name || 'হাসপাতাল'}
+        hospitalName={hospitalData?.name || 'Hospital'}
         onDoctorAdded={() => loadData(selectedHospitalId)}
       />
 
@@ -402,7 +562,7 @@ function StaffPageContent() {
 
 export default function StaffPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-slate-400">লোড হচ্ছে...</div>}>
+    <Suspense fallback={<div className="p-8 text-center text-slate-400">Loading...</div>}>
       <StaffPageContent />
     </Suspense>
   );

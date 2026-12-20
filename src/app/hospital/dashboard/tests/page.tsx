@@ -454,21 +454,18 @@ function TestsPageContent() {
       <main className="max-w-4xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 space-y-3.5 sm:space-y-4">
         
         {/* ========================================================================= */}
-        {/* 🌟 3. TOP CONTROL CARD (Simplified: Hospital Name, Add Test, Save, Search) */}
+        {/* 🌟 3. TOP CONTROL CARD (Clean, Minimal & Professional)                    */}
         {/* ========================================================================= */}
         <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3.5">
           
-          {/* Row 1: Hospital Name + Primary Actions (+ Add Test & Save Pricing) */}
+          {/* Row 1: Test Count Summary + Primary Actions (+ Add Test & Save) */}
           <div className="flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-sm sm:text-base font-black text-slate-900 truncate">
-                  {hospitalData?.name || 'Chuadanga Medical Center'}
-                </h2>
-                <OfficialVerifiedBadge size={15} />
-              </div>
-              <p className="text-[11px] font-medium text-slate-400 truncate mt-0.5">
-                {testAvailabilities.length} Tests in Price List
+              <h2 className="text-sm sm:text-base font-black text-slate-900 truncate">
+                Test Price List
+              </h2>
+              <p className="text-[11px] font-semibold text-slate-400 truncate mt-0.5">
+                {testAvailabilities.length} Tests Available
               </p>
             </div>
 

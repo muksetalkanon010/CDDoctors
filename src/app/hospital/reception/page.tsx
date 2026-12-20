@@ -1,10 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import PosThermalTokenModal from '@/components/PosThermalTokenModal';
 import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
+
+const PosThermalTokenModal = dynamic(() => import('@/components/PosThermalTokenModal'), {
+  ssr: false,
+});
 import { 
   Building2, 
   Users, 
@@ -34,7 +38,8 @@ import {
   DollarSign,
   Menu,
   ZoomIn,
-  Bell
+  Bell,
+  SkipForward
 } from 'lucide-react';
 
 function formatSerial(serial: number | string | null | undefined): string {
@@ -88,7 +93,7 @@ function HospitalReceptionContent() {
   // Main State
   const [selectedHospitalId, setSelectedHospitalId] = useState<string>(initialId);
   const [selectedHospitalSlug, setSelectedHospitalSlug] = useState<string>(initialSlug);
-  const [hospitalsList, setHospitalsList] = useState<any[]>([]);
+  const resolvedHospitalIdRef = useRef<string>(initialId);
   const [currentHospital, setCurrentHospital] = useState<any>(null);
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [doctors, setDoctors] = useState<any[]>([]);
@@ -120,6 +125,28 @@ function HospitalReceptionContent() {
   const [bookingPatientPhone, setBookingPatientPhone] = useState('');
   const [bookingPatientAge, setBookingPatientAge] = useState('32');
   const [bookingPatientGender, setBookingPatientGender] = useState('Male');
+  const [isDoctorDropdownOpen, setIsDoctorDropdownOpen] = useState(false);
+  const [isGenderDropdownOpen, setIsGenderDropdownOpen] = useState(false);
+  const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+  const doctorDropdownRef = useRef<HTMLDivElement>(null);
+  const genderDropdownRef = useRef<HTMLDivElement>(null);
+  const statusDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (doctorDropdownRef.current && !doctorDropdownRef.current.contains(e.target as Node)) {
+        setIsDoctorDropdownOpen(false);
+      }
+      if (genderDropdownRef.current && !genderDropdownRef.current.contains(e.target as Node)) {
+        setIsGenderDropdownOpen(false);
+      }
+      if (statusDropdownRef.current && !statusDropdownRef.current.contains(e.target as Node)) {
+        setIsStatusDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
   const [bookingIsWalkIn, setBookingIsWalkIn] = useState(true);
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState('');
@@ -151,7 +178,6 @@ function HospitalReceptionContent() {
         const parsed = JSON.parse(cached);
         if (parsed.doctors && parsed.doctors.length > 0) {
           setCurrentHospital(parsed.hospital);
-          setHospitalsList(parsed.hospitalsList || []);
           setDoctors(parsed.doctors);
           setOverallStats(parsed.overallStats || {});
           setLoading(false);
@@ -167,7 +193,7 @@ function HospitalReceptionContent() {
 
     try {
       let url = `/api/hospital/reception/queue?date=${selectedDate}`;
-      const targetId = selectedHospitalId || initialId;
+      const targetId = selectedHospitalId || initialId || resolvedHospitalIdRef.current;
       if (targetId) url += `&hospitalId=${targetId}`;
       else if (selectedHospitalSlug) url += `&hospitalSlug=${selectedHospitalSlug}`;
 
@@ -175,11 +201,10 @@ function HospitalReceptionContent() {
       const data = await res.json();
       if (data.success) {
         setCurrentHospital(data.hospital);
-        setHospitalsList(data.hospitalsList || []);
         setDoctors(data.doctors || []);
         setOverallStats(data.overallStats || {});
-        if (!selectedHospitalId && data.hospital?.id) {
-          setSelectedHospitalId(data.hospital.id);
+        if (data.hospital?.id) {
+          resolvedHospitalIdRef.current = data.hospital.id;
         }
 
         // Cache for instant next load
@@ -189,7 +214,6 @@ function HospitalReceptionContent() {
             key,
             JSON.stringify({
               hospital: data.hospital,
-              hospitalsList: data.hospitalsList,
               doctors: data.doctors,
               overallStats: data.overallStats,
             })
@@ -235,11 +259,11 @@ function HospitalReceptionContent() {
     setShowBookingModal(true);
   };
 
-  // Submit Fast Booking
+  // Submit Fast Booking (Phone is optional; optimistic UI update for instant feel)
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bookingDoctorId || !bookingPatientName.trim() || !bookingPatientPhone.trim()) {
-      setBookingError('Please fill in Doctor, Patient Name and Phone number.');
+    if (!bookingDoctorId || !bookingPatientName.trim()) {
+      setBookingError('Please select a Doctor and enter Patient Name.');
       return;
     }
 
@@ -267,8 +291,26 @@ function HospitalReceptionContent() {
         throw new Error(data.error || 'Failed to complete booking.');
       }
 
-      setBookingSuccess(data.message || 'Serial booked successfully!');
       if (soundEnabled) playCallingChime();
+
+      if (data.appointment) {
+        // Optimistically update queue immediately
+        setDoctors((prev) =>
+          prev.map((d) => {
+            if (d.id !== bookingDoctorId) return d;
+            const nextAppts = [...(d.appointments || []), data.appointment];
+            return {
+              ...d,
+              appointments: nextAppts,
+              stats: {
+                ...(d.stats || {}),
+                total: (d.stats?.total || 0) + 1,
+                waiting: (d.stats?.waiting || 0) + 1,
+              },
+            };
+          })
+        );
+      }
 
       if (autoPrintToken && data.appointment && data.doctor) {
         setPrintToken({
@@ -298,14 +340,11 @@ function HospitalReceptionContent() {
         });
       }
 
+      setBookingPatientName('');
+      setBookingPatientPhone('');
+      setBookingSuccess('');
+      setShowBookingModal(false);
       fetchQueue();
-
-      setTimeout(() => {
-        setBookingPatientName('');
-        setBookingPatientPhone('');
-        setBookingSuccess('');
-        setShowBookingModal(false);
-      }, 1400);
     } catch (err: any) {
       setBookingError(err.message);
     } finally {
@@ -313,12 +352,34 @@ function HospitalReceptionContent() {
     }
   };
 
-  // Change Appointment Queue Status
+  // Change Appointment Queue Status (Optimistic instant update)
   const handleUpdateStatus = async (appointmentId: string, newStatus: string) => {
     try {
       if (newStatus === 'CALLING' && soundEnabled) {
         playCallingChime();
       }
+
+      setDoctors((prev) =>
+        prev.map((d) => {
+          const hasTarget = (d.appointments || []).some((a: any) => a.id === appointmentId);
+          if (!hasTarget) return d;
+          return {
+            ...d,
+            appointments: (d.appointments || []).map((a: any) => {
+              if (a.id === appointmentId) {
+                return { ...a, queueStatus: newStatus };
+              }
+              if (
+                newStatus === 'CALLING' &&
+                (a.queueStatus === 'CALLING' || a.queueStatus === 'IN_CONSULTATION')
+              ) {
+                return { ...a, queueStatus: 'COMPLETED' };
+              }
+              return a;
+            }),
+          };
+        })
+      );
 
       const res = await fetch('/api/hospital/reception/queue', {
         method: 'PATCH',
@@ -507,58 +568,33 @@ function HospitalReceptionContent() {
         {/* ========================================================================= */}
         <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3.5">
           
-          {/* Row 1: Hospital Name & Primary Action */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-sm sm:text-base font-black text-slate-900 truncate">
-                  {currentHospital?.name || 'Chuadanga Medical Center'}
-                </h2>
-                <OfficialVerifiedBadge size={15} />
-              </div>
-              <p className="text-[11px] font-medium text-slate-400 truncate mt-0.5">
-                {currentHospital?.address || 'Court Road, Chuadanga Sadar, Chuadanga'}
-              </p>
-            </div>
-
-            {/* Primary Action Button (Add Serial) */}
-            <button
-              type="button"
-              onClick={() => handleOpenBooking()}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Add Serial</span>
-            </button>
-          </div>
-
-          {/* Row 2: Secondary Controls (Date Selector + Sound + Refresh) */}
-          <div className="flex items-center justify-between gap-2 pt-0.5">
+          {/* Row 1: Streamlined Controls (Date Selector + Sound + Refresh + Add Serial) */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             
             {/* Left: Date Picker Pill */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 bg-slate-50 text-[11px] sm:text-xs font-semibold text-slate-700 shadow-2xs flex-1 sm:flex-initial">
-              <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200/90 bg-slate-50/90 hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs flex-1 min-w-[155px] sm:flex-initial sm:min-w-[180px]">
+              <Calendar className="w-4 h-4 text-sky-600 shrink-0" />
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="bg-transparent border-none text-[11px] sm:text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer w-full"
+                className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer w-full"
               />
             </div>
 
-            {/* Right: Audio & Refresh Toggles */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            {/* Right: Audio, Refresh & Primary Action */}
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setSoundEnabled(!soundEnabled)}
                 title={soundEnabled ? 'Calling sound is ON' : 'Calling sound is MUTED'}
-                className={`p-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer shadow-2xs ${
+                className={`p-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer shadow-2xs ${
                   soundEnabled
                     ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
                     : 'bg-slate-100 border-slate-200 text-slate-400 hover:text-slate-600'
                 }`}
               >
-                {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               </button>
 
               <button
@@ -566,9 +602,18 @@ function HospitalReceptionContent() {
                 onClick={() => fetchQueue(true)}
                 disabled={refreshing}
                 title="Refresh Queue"
-                className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+                className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-sky-600' : ''}`} />
+                <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-sky-600' : ''}`} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOpenBooking()}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Add Serial</span>
               </button>
             </div>
 
@@ -728,15 +773,11 @@ function HospitalReceptionContent() {
                           {doc.specialization}
                         </p>
 
-                        {/* Room & Fee Pills */}
-                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                          <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[10.5px] font-bold border border-slate-200/60 inline-flex items-center gap-1">
-                            <Building2 className="w-3 h-3 text-slate-400" />
-                            <span className="truncate max-w-[120px]">{doc.chamberRoom || 'Room 101'}</span>
-                          </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 text-[10.5px] font-black border border-emerald-200/60 inline-flex items-center gap-0.5">
-                            ৳ {doc.consultationFee || 700} Fee
-                          </span>
+                        {/* Minimal Room & Fee Line (No pill boxes) */}
+                        <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 pt-0.5 truncate">
+                          <span className="truncate">{doc.chamberRoom || 'Room 101'}</span>
+                          <span>•</span>
+                          <span className="text-slate-700 font-bold">৳ {doc.consultationFee || 700}</span>
                         </div>
 
                       </div>
@@ -745,27 +786,27 @@ function HospitalReceptionContent() {
 
                     {/* Middle: Sleek, Minimal Single-Line Status Strip */}
                     {doc.runningSerial ? (
-                      <div className="px-3 py-2 rounded-2xl bg-amber-500/10 border border-amber-300/80 flex items-center justify-between animate-pulse">
+                      <div className="px-3.5 py-2 rounded-2xl bg-sky-50/70 border border-sky-200/70 flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <Bell className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span className="text-xs font-black text-amber-950">
+                          <span className="w-2 h-2 rounded-full bg-sky-600 shrink-0" />
+                          <span className="text-xs font-extrabold text-nuvicaNavy-950">
                             Calling Serial #{formatSerial(doc.runningSerial)}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setSelectedDoctorFilter(isFiltered ? 'ALL' : doc.id)}
-                          className="text-[11px] font-bold text-amber-800 hover:underline cursor-pointer"
+                          className="text-[11px] font-bold text-sky-700 hover:underline cursor-pointer"
                         >
                           {doc.stats?.waiting || 0} Waiting →
                         </button>
                       </div>
                     ) : (
-                      <div className="px-3 py-2 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+                      <div className="px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200/60 flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
                           <span className="font-semibold text-slate-500 text-[11.5px]">
-                            Chamber Offline
+                            No Active Call
                           </span>
                         </div>
                         <button
@@ -781,7 +822,7 @@ function HospitalReceptionContent() {
                     )}
 
                     {/* Bottom: Exactly 2 Balanced Primary Action Buttons */}
-                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                    <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
                       
                       {/* Button 1: Add Serial */}
                       <button
@@ -798,10 +839,10 @@ function HospitalReceptionContent() {
                       <button
                         type="button"
                         onClick={() => handleCallNextDoctor(doc)}
-                        className="py-2.5 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                        className="py-2.5 px-3 rounded-2xl bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-900 border border-slate-200/80 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                         title="Call the next waiting patient"
                       >
-                        <Volume2 className="w-3.5 h-3.5 text-amber-600" />
+                        <Volume2 className="w-3.5 h-3.5 text-sky-600" />
                         <span>Call Next</span>
                       </button>
 
@@ -866,30 +907,85 @@ function HospitalReceptionContent() {
                 />
               </div>
 
-              {/* Status filter dropdown */}
-              <select
-                value={selectedStatusFilter}
-                onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                className="py-1.5 px-3 text-xs font-bold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 focus:outline-none focus:border-sky-500 cursor-pointer"
-              >
-                <option value="ALL">All Status ({allFilteredAppointments.length})</option>
-                <option value="WAITING">Waiting</option>
-                <option value="CALLING">Calling</option>
-                <option value="IN_CONSULTATION">In Consultation</option>
-                <option value="COMPLETED">Completed</option>
-                <option value="SKIPPED">Skipped</option>
-              </select>
+              {/* Status filter custom animated dropdown */}
+              <div className="relative" ref={statusDropdownRef}>
+                {(() => {
+                  const statusOptions = [
+                    { value: 'ALL', label: `All Status (${allFilteredAppointments.length})` },
+                    { value: 'WAITING', label: 'Waiting' },
+                    { value: 'CALLING', label: 'Calling' },
+                    { value: 'IN_CONSULTATION', label: 'In Consultation' },
+                    { value: 'COMPLETED', label: 'Completed' },
+                    { value: 'SKIPPED', label: 'Skipped' },
+                  ];
+                  const activeOption = statusOptions.find((o) => o.value === selectedStatusFilter) || statusOptions[0];
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsStatusDropdownOpen((prev) => !prev)}
+                        className={`inline-flex items-center justify-between gap-2 py-1.5 px-3 text-xs font-bold rounded-xl border transition-all duration-200 cursor-pointer min-w-[140px] ${
+                          isStatusDropdownOpen
+                            ? 'bg-white border-sky-500 ring-2 ring-sky-500/20 text-slate-900'
+                            : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <span className="truncate">{activeOption.label}</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                            isStatusDropdownOpen ? 'rotate-180 text-sky-600' : 'text-slate-400'
+                          }`}
+                        />
+                      </button>
+
+                      <div
+                        className={`absolute right-0 top-full mt-1.5 w-48 z-50 grid transition-all duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top ${
+                          isStatusDropdownOpen
+                            ? 'grid-rows-[1fr] opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                            : 'grid-rows-[0fr] opacity-0 -translate-y-1.5 scale-[0.98] pointer-events-none'
+                        }`}
+                      >
+                        <div className="overflow-hidden rounded-2xl bg-white border border-slate-200/90 shadow-xl">
+                          <div className="p-1.5 space-y-0.5">
+                            {statusOptions.map((opt) => {
+                              const isSelected = selectedStatusFilter === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedStatusFilter(opt.value);
+                                    setIsStatusDropdownOpen(false);
+                                  }}
+                                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-bold transition-colors cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-sky-600 text-white shadow-xs'
+                                      : 'text-slate-700 hover:bg-sky-50 hover:text-sky-900'
+                                  }`}
+                                >
+                                  <span>{opt.label}</span>
+                                  {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-white" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
 
             </div>
 
           </div>
 
-          {/* Queue Table */}
-          <div className="overflow-x-auto">
+          {/* Queue List (Mobile-First Cards + Desktop Table, Zero Horizontal Scroll) */}
+          <div>
             {loading && doctors.length === 0 ? (
               <div className="py-6 space-y-2 animate-pulse">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-10 bg-slate-100 rounded-xl w-full" />
+                  <div key={i} className="h-14 bg-slate-100 rounded-2xl w-full" />
                 ))}
               </div>
             ) : allFilteredAppointments.length === 0 ? (
@@ -905,7 +1001,158 @@ function HospitalReceptionContent() {
                 </button>
               </div>
             ) : (
-              <table className="w-full text-left text-xs border-collapse">
+              <>
+                {/* Mobile Card View (Zero Horizontal Scroll, Direct Thumb Actions) */}
+                <div className="md:hidden space-y-2.5">
+                  {allFilteredAppointments.map((appt) => {
+                    const isCalling = appt.queueStatus === 'CALLING';
+                    const isInConsultation = appt.queueStatus === 'IN_CONSULTATION';
+                    const isCompleted = appt.queueStatus === 'COMPLETED';
+                    const isSkipped = appt.queueStatus === 'SKIPPED';
+
+                    return (
+                      <div
+                        key={appt.id}
+                        className={`p-3.5 rounded-2xl border transition-colors space-y-3 ${
+                          isCalling || isInConsultation
+                            ? 'bg-sky-50/40 border-sky-200'
+                            : 'bg-white border-slate-200/80'
+                        }`}
+                      >
+                        {/* Top Row: Serial, Patient Info & Status */}
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              className={`w-10 h-10 rounded-2xl flex items-center justify-center font-black text-sm shrink-0 ${
+                                isCalling || isInConsultation
+                                  ? 'bg-sky-600 text-white'
+                                  : 'bg-slate-100 text-slate-800'
+                              }`}
+                            >
+                              {formatSerial(appt.serialNumber)}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-900 text-sm truncate">
+                                {appt.patientName}
+                              </div>
+                              <div className="text-[11px] text-slate-500 font-medium truncate">
+                                {appt.patientPhone || 'Walk-in'} • {appt.estimatedTime || appt.timeSlot}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="shrink-0">
+                            {isCalling ? (
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800">
+                                Calling
+                              </span>
+                            ) : isInConsultation ? (
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800">
+                                In Chamber
+                              </span>
+                            ) : isCompleted ? (
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
+                                Completed
+                              </span>
+                            ) : isSkipped ? (
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700">
+                                Skipped
+                              </span>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
+                                Waiting
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Bottom Row: Direct Thumb-Friendly Action Buttons */}
+                        <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+                          {isCalling || isInConsultation ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(appt.id, 'COMPLETED')}
+                                className="flex-1 py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-98 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Complete</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(appt.id, 'SKIPPED')}
+                                className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-98 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                              >
+                                <SkipForward className="w-3.5 h-3.5" />
+                                <span>Skip</span>
+                              </button>
+                            </>
+                          ) : isSkipped ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(appt.id, 'WAITING')}
+                                className="flex-1 py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-98 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Restore</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(appt.id, 'CALLING')}
+                                className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-98 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                                <span>Call</span>
+                              </button>
+                            </>
+                          ) : isCompleted ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateStatus(appt.id, 'CALLING')}
+                              className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-sky-50 active:scale-98 text-slate-700 hover:text-sky-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                              <span>Recall</span>
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(appt.id, 'CALLING')}
+                                className="flex-1 py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-98 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                                <span>Call</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(appt.id, 'SKIPPED')}
+                                className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-98 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                              >
+                                <SkipForward className="w-3.5 h-3.5" />
+                                <span>Skip</span>
+                              </button>
+                            </>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handlePrintExisting(appt, appt.doctor)}
+                            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer shrink-0"
+                            title="Print Token"
+                          >
+                            <Printer className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-slate-100 text-slate-400 font-bold text-[11px] uppercase tracking-wider">
                     <th className="py-3 px-3">Serial</th>
@@ -925,20 +1172,14 @@ function HospitalReceptionContent() {
                     return (
                       <tr
                         key={appt.id}
-                        className={`transition-colors hover:bg-slate-50/70 ${
-                          isCalling ? 'bg-amber-50/60' : isInConsultation ? 'bg-sky-50/60' : ''
-                        }`}
+                        className="transition-colors hover:bg-slate-50/70"
                       >
                         {/* Serial */}
                         <td className="py-3.5 px-3">
                           <span
                             className={`w-9 h-9 rounded-2xl flex items-center justify-center font-bold text-sm shadow-2xs ${
-                              isCalling
-                                ? 'bg-amber-500 text-white animate-pulse'
-                                : isInConsultation
+                              isCalling || isInConsultation
                                 ? 'bg-sky-600 text-white'
-                                : isCompleted
-                                ? 'bg-emerald-100 text-emerald-800'
                                 : 'bg-slate-100 text-slate-800'
                             }`}
                           >
@@ -952,8 +1193,14 @@ function HospitalReceptionContent() {
                             {appt.patientName}
                           </div>
                           <div className="text-[11px] text-slate-500 font-medium flex items-center gap-1.5 mt-0.5">
-                            <Phone className="w-3 h-3 text-slate-400" />
-                            <span>{appt.patientPhone}</span>
+                            {appt.patientPhone ? (
+                              <>
+                                <Phone className="w-3 h-3 text-slate-400" />
+                                <span>{appt.patientPhone}</span>
+                              </>
+                            ) : (
+                              <span className="text-slate-400">Walk-in Patient</span>
+                            )}
                             {appt.patientAge && <span>• {appt.patientAge} yrs</span>}
                           </div>
                         </td>
@@ -963,7 +1210,7 @@ function HospitalReceptionContent() {
                           <div className="font-bold text-slate-900 line-clamp-1">
                             {appt.doctor?.name}
                           </div>
-                          <div className="text-[11px] font-bold text-sky-700">
+                          <div className="text-[11px] font-medium text-slate-500">
                             {appt.doctor?.chamberRoom || 'Room 101'}
                           </div>
                         </td>
@@ -973,13 +1220,7 @@ function HospitalReceptionContent() {
                           <div className="font-bold text-slate-700">
                             {appt.estimatedTime || appt.timeSlot}
                           </div>
-                          <span
-                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md inline-block mt-0.5 ${
-                              appt.isWalkIn
-                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/50'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
+                          <span className="text-[11px] font-medium text-slate-400 block mt-0.5">
                             {appt.isWalkIn ? 'Walk-in' : 'Online Booking'}
                           </span>
                         </td>
@@ -987,23 +1228,23 @@ function HospitalReceptionContent() {
                         {/* Status Badge */}
                         <td className="py-3.5 px-3">
                           {isCalling ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1 animate-pulse">
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center gap-1">
                               <Volume2 className="w-3 h-3" /> Calling
                             </span>
                           ) : isInConsultation ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300 inline-flex items-center gap-1">
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center gap-1">
                               <Stethoscope className="w-3 h-3" /> In Consultation
                             </span>
                           ) : isCompleted ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" /> Completed
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3 text-sky-600" /> Completed
                             </span>
                           ) : appt.queueStatus === 'SKIPPED' ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500 border border-slate-200">
                               Skipped
                             </span>
                           ) : (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-50 text-slate-600 border border-slate-200">
                               Waiting
                             </span>
                           )}
@@ -1018,7 +1259,7 @@ function HospitalReceptionContent() {
                               type="button"
                               onClick={() => handleUpdateStatus(appt.id, 'CALLING')}
                               title="Call patient"
-                              className="p-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-xl bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-sky-700 border border-slate-200/80 transition-colors cursor-pointer"
                             >
                               <Volume2 className="w-3.5 h-3.5" />
                             </button>
@@ -1028,7 +1269,7 @@ function HospitalReceptionContent() {
                               type="button"
                               onClick={() => handleUpdateStatus(appt.id, 'IN_CONSULTATION')}
                               title="Entered Chamber"
-                              className="p-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-xl bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-sky-700 border border-slate-200/80 transition-colors cursor-pointer"
                             >
                               <Stethoscope className="w-3.5 h-3.5" />
                             </button>
@@ -1038,17 +1279,38 @@ function HospitalReceptionContent() {
                               type="button"
                               onClick={() => handleUpdateStatus(appt.id, 'COMPLETED')}
                               title="Mark Completed"
-                              className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-xl bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-sky-700 border border-slate-200/80 transition-colors cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>
+
+                            {/* Skip (Absent) or Restore to Waiting (Priority by Serial) */}
+                            {appt.queueStatus === 'SKIPPED' ? (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(appt.id, 'WAITING')}
+                                title="Restore to Waiting (Priority by Serial)"
+                                className="p-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition-colors cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              </button>
+                            ) : (appt.queueStatus === 'CALLING' || appt.queueStatus === 'WAITING') ? (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(appt.id, 'SKIPPED')}
+                                title="Skip (Patient Absent)"
+                                className="p-1.5 rounded-xl bg-slate-50 hover:bg-amber-50 text-slate-500 hover:text-amber-700 border border-slate-200/80 transition-colors cursor-pointer"
+                              >
+                                <SkipForward className="w-3.5 h-3.5" />
+                              </button>
+                            ) : null}
 
                             {/* Print Slip Button */}
                             <button
                               type="button"
                               onClick={() => handlePrintExisting(appt, appt.doctor)}
                               title="Print Thermal Token Slip"
-                              className="p-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-xl bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-sky-700 border border-slate-200/80 transition-colors cursor-pointer"
                             >
                               <Printer className="w-3.5 h-3.5" />
                             </button>
@@ -1061,6 +1323,8 @@ function HospitalReceptionContent() {
                   })}
                 </tbody>
               </table>
+                </div>
+              </>
             )}
           </div>
 
@@ -1143,23 +1407,94 @@ function HospitalReceptionContent() {
                 </div>
               )}
 
-              {/* Select Doctor */}
-              <div>
+              {/* Select Doctor (Custom Professional Animated Dropdown) */}
+              <div className="relative" ref={doctorDropdownRef}>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Select Doctor *
                 </label>
-                <select
-                  value={bookingDoctorId}
-                  onChange={(e) => setBookingDoctorId(e.target.value)}
-                  required
-                  className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500 cursor-pointer"
-                >
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} — {d.chamberRoom} (Fee: ৳{d.consultationFee})
-                    </option>
-                  ))}
-                </select>
+                {(() => {
+                  const selectedDoc = doctors.find((d) => d.id === bookingDoctorId);
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsDoctorDropdownOpen((prev) => !prev);
+                          setIsGenderDropdownOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 py-2.5 px-3.5 rounded-2xl border text-left text-xs font-bold transition-all duration-200 cursor-pointer ${
+                          isDoctorDropdownOpen
+                            ? 'bg-white border-sky-500 ring-2 ring-sky-500/20 text-slate-900'
+                            : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-900'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="p-1 rounded-lg bg-sky-100 text-sky-700 shrink-0">
+                            <Stethoscope className="w-3.5 h-3.5" />
+                          </span>
+                          <span className={`truncate ${selectedDoc ? 'text-slate-900' : 'text-slate-400 font-medium'}`}>
+                            {selectedDoc
+                              ? `${selectedDoc.name} — ${selectedDoc.chamberRoom || 'Chamber'} (৳${selectedDoc.consultationFee || 800})`
+                              : doctors.length === 0
+                                ? 'No doctors available in this hospital'
+                                : 'Select a doctor...'}
+                          </span>
+                        </div>
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                            isDoctorDropdownOpen ? 'rotate-180 text-sky-600' : 'text-slate-400'
+                          }`}
+                        />
+                      </button>
+
+                      {/* Smooth Expand / Minimize Popover */}
+                      <div
+                        className={`absolute left-0 right-0 top-full mt-1.5 z-50 grid transition-all duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top ${
+                          isDoctorDropdownOpen
+                            ? 'grid-rows-[1fr] opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                            : 'grid-rows-[0fr] opacity-0 -translate-y-1.5 scale-[0.98] pointer-events-none'
+                        }`}
+                      >
+                        <div className="overflow-hidden rounded-2xl bg-white border border-slate-200/90 shadow-xl">
+                          <div className="max-h-56 overflow-y-auto p-1.5 space-y-1">
+                            {doctors.length === 0 ? (
+                              <div className="px-3 py-3 text-xs text-slate-400 font-medium text-center">
+                                No active doctors found.
+                              </div>
+                            ) : (
+                              doctors.map((d) => {
+                                const isSelected = d.id === bookingDoctorId;
+                                return (
+                                  <button
+                                    key={d.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setBookingDoctorId(d.id);
+                                      setIsDoctorDropdownOpen(false);
+                                    }}
+                                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left text-xs font-bold transition-colors cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-sky-600 text-white shadow-xs'
+                                        : 'text-slate-700 hover:bg-sky-50 hover:text-sky-900'
+                                    }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="truncate font-extrabold">{d.name}</div>
+                                      <div className={`text-[10.5px] truncate ${isSelected ? 'text-sky-100' : 'text-slate-400'}`}>
+                                        {d.chamberRoom || 'Chamber'} • Fee: ৳{d.consultationFee || 800}
+                                      </div>
+                                    </div>
+                                    {isSelected && <Check className="w-4 h-4 shrink-0 text-white" />}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               {/* Patient Name */}
@@ -1178,15 +1513,14 @@ function HospitalReceptionContent() {
                 />
               </div>
 
-              {/* Patient Phone */}
+              {/* Patient Phone (Optional) */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Mobile Number * (Auto SMS Notification)
+                  Mobile Number <span className="text-slate-400 font-medium">(Optional)</span>
                 </label>
                 <input
                   type="tel"
-                  required
-                  placeholder="017xxxxxxxx"
+                  placeholder="017xxxxxxxx (Optional)"
                   value={bookingPatientPhone}
                   onChange={(e) => setBookingPatientPhone(e.target.value)}
                   className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
@@ -1207,20 +1541,64 @@ function HospitalReceptionContent() {
                     className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
                   />
                 </div>
-                <div>
+                <div className="relative" ref={genderDropdownRef}>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Gender
                   </label>
-                  <select
-                    value={bookingPatientGender}
-                    onChange={(e) => setBookingPatientGender(e.target.value)}
-                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500 cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsGenderDropdownOpen((prev) => !prev);
+                      setIsDoctorDropdownOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 py-2.5 px-3.5 rounded-2xl border text-xs font-bold transition-all duration-200 cursor-pointer ${
+                      isGenderDropdownOpen
+                        ? 'bg-white border-sky-500 ring-2 ring-sky-500/20 text-slate-900'
+                        : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-900'
+                    }`}
                   >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Child">Child</option>
-                    <option value="Other">Other</option>
-                  </select>
+                    <span>{bookingPatientGender}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        isGenderDropdownOpen ? 'rotate-180 text-sky-600' : 'text-slate-400'
+                      }`}
+                    />
+                  </button>
+
+                  {/* Smooth Expand / Minimize Popover */}
+                  <div
+                    className={`absolute left-0 right-0 top-full mt-1.5 z-50 grid transition-all duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top ${
+                      isGenderDropdownOpen
+                        ? 'grid-rows-[1fr] opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                        : 'grid-rows-[0fr] opacity-0 -translate-y-1.5 scale-[0.98] pointer-events-none'
+                    }`}
+                  >
+                    <div className="overflow-hidden rounded-2xl bg-white border border-slate-200/90 shadow-xl">
+                      <div className="p-1.5 space-y-0.5">
+                        {['Male', 'Female', 'Child', 'Other'].map((g) => {
+                          const isSelected = bookingPatientGender === g;
+                          return (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => {
+                                setBookingPatientGender(g);
+                                setIsGenderDropdownOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-bold transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-sky-600 text-white shadow-xs'
+                                  : 'text-slate-700 hover:bg-sky-50 hover:text-sky-900'
+                              }`}
+                            >
+                              <span>{g}</span>
+                              {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-white" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 

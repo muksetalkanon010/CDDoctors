@@ -33,7 +33,6 @@ import {
 } from 'lucide-react';
 import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
 import { getDistrictWithDivision, ALL_BD_DISTRICTS } from '@/components/CustomLocationSelector';
-import HospitalNotificationModal from './HospitalNotificationModal';
 
 interface HospitalPortalNavbarProps {
   hospital: any;
@@ -46,6 +45,7 @@ interface HospitalPortalNavbarProps {
 
 // Helper to determine hospital district name matching user website style
 const getHospitalDistrict = (h: any) => {
+  if (!h) return '';
   if (h?.district) {
     if (typeof h.district === 'object') {
       const name = h.district.nameBn || h.district.nameEn || '';
@@ -64,7 +64,7 @@ const getHospitalDistrict = (h: any) => {
       return getDistrictWithDivision(dist);
     }
   }
-  return 'চুয়াডাঙ্গা, খুলনা';
+  return h?.address || '';
 };
 
 export default function HospitalPortalNavbar({
@@ -81,7 +81,6 @@ export default function HospitalPortalNavbar({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
-  const [notificationModalOpen, setNotificationModalOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
 
   useEffect(() => {
@@ -264,12 +263,22 @@ export default function HospitalPortalNavbar({
 
               <div className="text-left flex flex-col justify-center min-w-0">
                 <h1 className="text-[17.5px] xs:text-[19px] sm:text-[22px] md:text-2xl font-black text-white leading-tight tracking-tight line-clamp-2 min-w-0 drop-shadow-xs">
-                  {hospital?.name || 'চুয়াডাঙ্গা মেডিকেল সেন্টার'}
+                  {hospital?.name ? (
+                    hospital.name
+                  ) : (
+                    <span className="inline-block h-6 w-48 rounded-lg bg-white/25 animate-pulse align-middle" />
+                  )}
                 </h1>
-                <div className="text-[11.5px] xs:text-[12.5px] sm:text-[13px] text-white/95 font-semibold pt-0.5 sm:pt-1 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-200 shrink-0 shadow-2xs" />
-                  <span className="truncate">{getHospitalDistrict(hospital)}</span>
-                </div>
+                {hospital ? (
+                  <div className="text-[11.5px] xs:text-[12.5px] sm:text-[13px] text-white/95 font-semibold pt-0.5 sm:pt-1 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-200 shrink-0 shadow-2xs" />
+                    <span className="truncate">{getHospitalDistrict(hospital)}</span>
+                  </div>
+                ) : (
+                  <div className="pt-1.5">
+                    <span className="inline-block h-3.5 w-28 rounded bg-white/20 animate-pulse" />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -297,12 +306,11 @@ export default function HospitalPortalNavbar({
               </button>
 
               {/* Dedicated Hospital Operations Notification Bell Button */}
-              <button
+              <Link
                 id="hospital-notification-bell"
-                type="button"
-                onClick={() => setNotificationModalOpen(true)}
+                href={getHref('/hospital/dashboard/notifications')}
                 className="w-[36px] h-[36px] rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center backdrop-blur-md transition-all active:scale-95 border border-white/30 cursor-pointer relative shadow-sm"
-                title="হাসপাতাল নোটিফিকেশন"
+                title="Notifications"
                 aria-label="Hospital Notifications"
               >
                 <Bell className="w-3.5 h-3.5 text-white" />
@@ -311,7 +319,7 @@ export default function HospitalPortalNavbar({
                     {pendingRequestsCount}
                   </span>
                 )}
-              </button>
+              </Link>
 
               {/* Interactive Hamburger / Drawer Menu Button (Opens Full Portal Sheet) */}
               <button
@@ -394,14 +402,6 @@ export default function HospitalPortalNavbar({
         </div>
       </section>
 
-      {/* 2.5 Dedicated Hospital Operations Notification Modal */}
-      <HospitalNotificationModal
-        isOpen={notificationModalOpen}
-        onClose={() => setNotificationModalOpen(false)}
-        hospital={hospital}
-        pendingRequestsCount={pendingRequestsCount}
-      />
-
       {/* ========================================================================= */}
       {/* 3. MOBILE SLIDE-OUT DRAWER MENU (Clean, Minimal & Matches User Website)   */}
       {/* ========================================================================= */}
@@ -449,12 +449,20 @@ export default function HospitalPortalNavbar({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <h3 className="font-extrabold text-[15px] text-slate-900 leading-tight truncate">
-                      {hospital?.name || 'চুয়াডাঙ্গা মেডিকেল সেন্টার'}
+                      {hospital?.name ? (
+                        hospital.name
+                      ) : (
+                        <span className="inline-block h-4 w-36 rounded bg-slate-200 animate-pulse align-middle" />
+                      )}
                     </h3>
-                    <OfficialVerifiedBadge className="w-4 h-4 shrink-0" />
+                    {hospital?.name && <OfficialVerifiedBadge className="w-4 h-4 shrink-0" />}
                   </div>
                   <p className="text-[11.5px] text-slate-500 font-medium truncate mt-0.5">
-                    {hospital?.address || getHospitalDistrict(hospital)}
+                    {hospital ? (
+                      hospital.address || getHospitalDistrict(hospital)
+                    ) : (
+                      <span className="inline-block h-3 w-24 rounded bg-slate-100 animate-pulse" />
+                    )}
                   </p>
                   {currentUser ? (
                     <div className="flex items-center gap-1.5 mt-1">
@@ -476,87 +484,74 @@ export default function HospitalPortalNavbar({
 
               {/* Branch Selector if multiple branches exist */}
               {hospitalsList.length > 1 && (
-                <div className="mb-2.5">
+                <div className="mb-2">
                   <select
                     value={hospital?.id || ''}
                     onChange={(e) => onHospitalChange(e.target.value)}
-                    className="w-full bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold rounded-xl px-2.5 py-1.5 border border-slate-200/90 outline-none cursor-pointer truncate transition-colors"
+                    className="w-full bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl px-3 py-2 border border-slate-200/80 outline-none cursor-pointer truncate transition-colors"
                   >
                     {hospitalsList.map((h) => (
                       <option key={h.id} value={h.id}>
-                        Branch: {h.name}
+                        {h.name}
                       </option>
                     ))}
                   </select>
                 </div>
               )}
 
-              {/* Quick Actions (Add Doctor & Add Staff) */}
-              <div className="grid grid-cols-2 gap-2 pb-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeDrawer();
-                    onOpenAddDoctor();
-                  }}
-                  className="py-2 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-sky-200/80 active:scale-95 transition-all cursor-pointer shadow-2xs"
-                >
-                  <Plus className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Add Doctor</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeDrawer();
-                    onOpenAddStaff();
-                  }}
-                  className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-200 active:scale-95 transition-all cursor-pointer shadow-2xs"
-                >
-                  <UserPlus className="w-3.5 h-3.5 text-slate-600" />
-                  <span>Add Staff</span>
-                </button>
-              </div>
-
-              {/* Subtle Elegant Separator Line */}
+              {/* Subtle Separator */}
               <div className="h-px bg-slate-100 my-2" />
 
-              {/* Navigation Links (Matches User Website Minimal Clean Style) */}
-              <nav className="space-y-0.5 pr-0.5">
-                
-                {/* Section 1: Management */}
-                <div className="px-3 py-1.5 text-[10.5px] font-extrabold text-slate-400 uppercase tracking-wider">
-                  Management
-                </div>
-
+              {/* Clean Minimal Navigation Links */}
+              <nav className="space-y-1">
                 {[
                   {
-                    name: 'Overview Dashboard',
+                    name: 'Overview',
                     href: getHref('/hospital/dashboard'),
                     icon: LayoutDashboard,
                     active: pathname === '/hospital/dashboard',
                   },
                   {
-                    name: 'Doctor & Chamber Roster',
+                    name: 'Doctors',
                     href: getHref('/hospital/dashboard/doctors'),
                     icon: Stethoscope,
                     active: pathname.startsWith('/hospital/dashboard/doctors'),
                     badge: pendingRequestsCount > 0 ? pendingRequestsCount : null,
                   },
                   {
-                    name: 'Reception & Staff',
+                    name: 'Staff',
                     href: getHref('/hospital/dashboard/staff'),
                     icon: Users,
                     active: pathname.startsWith('/hospital/dashboard/staff'),
                   },
                   {
-                    name: 'Lab Tests & Pricing',
+                    name: 'Lab Tests',
                     href: getHref('/hospital/dashboard/tests'),
                     icon: Activity,
                     active: pathname.startsWith('/hospital/dashboard/tests'),
                   },
                   {
-                    name: 'Hospital Profile & Settings',
+                    name: 'OPD Desk',
+                    href: getHref('/hospital/reception'),
+                    icon: Users,
+                    active: pathname.startsWith('/hospital/reception'),
+                  },
+                  {
+                    name: 'TV Display',
+                    href: getHref('/hospital/tv-display'),
+                    icon: Tv,
+                    active: false,
+                    external: true,
+                  },
+                  {
+                    name: 'Public Profile',
+                    href: hospital?.slug ? `/hospitals/${hospital.slug}` : '/hospitals',
+                    icon: Globe,
+                    active: false,
+                    external: true,
+                  },
+                  {
+                    name: 'Settings',
                     href: getHref('/hospital/dashboard/settings'),
                     icon: Settings,
                     active: pathname.startsWith('/hospital/dashboard/settings'),
@@ -568,80 +563,25 @@ export default function HospitalPortalNavbar({
                     <Link
                       key={item.name}
                       href={item.href}
+                      target={item.external ? '_blank' : undefined}
                       onClick={closeDrawer}
-                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13.5px] font-bold transition-all duration-200 group ${
+                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13.5px] transition-all duration-150 group ${
                         isActive
-                          ? 'bg-sky-50 text-sky-700 font-black border-l-3 border-sky-600 shadow-2xs'
-                          : 'text-slate-700 hover:text-sky-700 hover:bg-slate-50'
+                          ? 'bg-sky-50 text-sky-700 font-bold'
+                          : 'text-slate-600 font-semibold hover:text-slate-900 hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <Icon className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
+                        <Icon className={`w-4 h-4 shrink-0 transition-colors ${
                           isActive ? 'text-sky-600' : 'text-slate-400 group-hover:text-sky-600'
                         }`} />
                         <span className="truncate">{item.name}</span>
                       </div>
                       {item.badge ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10.5px] font-black shrink-0">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shrink-0">
                           {item.badge}
                         </span>
-                      ) : (
-                        <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 ${
-                          isActive ? 'text-sky-600' : 'text-slate-300'
-                        }`} />
-                      )}
-                    </Link>
-                  );
-                })}
-
-                {/* Section 2: Live Operations */}
-                <div className="px-3 pt-3 pb-1.5 text-[10.5px] font-extrabold text-slate-400 uppercase tracking-wider">
-                  Live Operations
-                </div>
-
-                {[
-                  {
-                    name: 'OPD Central Reception',
-                    href: getHref('/hospital/reception'),
-                    icon: Users,
-                    active: pathname.startsWith('/hospital/reception'),
-                  },
-                  {
-                    name: 'Waiting Lounge TV Display',
-                    href: getHref('/hospital/tv-display'),
-                    icon: Tv,
-                    active: false,
-                    external: true,
-                  },
-                  {
-                    name: 'View Public Profile',
-                    href: hospital?.slug ? `/hospitals/${hospital.slug}` : '/hospitals',
-                    icon: Globe,
-                    active: false,
-                    external: true,
-                  },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  const isActive = item.active;
-                  return (
-                    <Link
-                      key={item.name}
-                      href={item.href}
-                      target={item.external ? '_blank' : undefined}
-                      onClick={closeDrawer}
-                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13.5px] font-bold transition-all duration-200 group ${
-                        isActive
-                          ? 'bg-sky-50 text-sky-700 font-black border-l-3 border-sky-600 shadow-2xs'
-                          : 'text-slate-700 hover:text-sky-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Icon className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
-                          isActive ? 'text-sky-600' : 'text-slate-400 group-hover:text-sky-600'
-                        }`} />
-                        <span className="truncate">{item.name}</span>
-                      </div>
-                      {item.external ? (
+                      ) : item.external ? (
                         <ExternalLink className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 shrink-0" />
                       ) : (
                         <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 ${
@@ -651,56 +591,39 @@ export default function HospitalPortalNavbar({
                     </Link>
                   );
                 })}
-
               </nav>
 
             </div>
 
-            {/* Bottom Section (Matching User Website Style & Auth Controls) */}
+            {/* Clean Footer Actions */}
             <div className="shrink-0 pt-3 border-t border-slate-100 space-y-2 mt-2">
-              {hospital?.emergencyPhone && (
-                <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
-                  <div className="flex items-center gap-1.5 text-slate-500 font-medium text-[11px]">
-                    <PhoneCall className="w-3.5 h-3.5 text-slate-400" />
-                    <span>24/7 Hotline:</span>
-                  </div>
-                  <a href={`tel:${hospital.emergencyPhone}`} className="font-bold text-slate-800 hover:text-sky-600">
-                    {hospital.emergencyPhone}
-                  </a>
-                </div>
-              )}
-
-              {/* Hospital Login / Logout Controls */}
               {currentUser ? (
-                /* Logged-In State: Sign Out button */
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full py-2.5 px-4 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 hover:text-rose-800 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98 shadow-2xs"
+                  className="w-full py-2.5 px-4 rounded-xl border border-rose-200/80 bg-rose-50/60 hover:bg-rose-100/80 text-rose-700 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Sign Out (লগআউট)</span>
+                  <span>Sign Out</span>
                 </button>
               ) : (
-                /* Guest / Not Signed-In: Hospital Login button */
                 <Link
                   href={`/hospital/login${hospital?.id ? `?hospitalId=${hospital.id}` : ''}`}
                   onClick={closeDrawer}
-                  className="w-full py-2.5 px-4 rounded-full bg-gradient-to-r from-sky-500 via-sky-600 to-sky-700 hover:from-sky-600 hover:to-sky-800 text-white font-extrabold text-xs shadow-md shadow-sky-600/25 flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98 text-center"
+                  className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer text-center"
                 >
                   <LogIn className="w-3.5 h-3.5 text-white" />
-                  <span>Hospital Login (লগইন)</span>
+                  <span>Hospital Login</span>
                 </Link>
               )}
 
-              {/* Return to Consumer Website */}
               <Link
                 href="/"
                 onClick={closeDrawer}
-                className="w-full py-2 px-3 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-98 shadow-2xs"
+                className="w-full py-2 px-3 rounded-xl border border-slate-200/80 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Home className="w-3.5 h-3.5 text-slate-500" />
-                <span>Return to Consumer Website</span>
+                <span>Back to Website</span>
               </Link>
             </div>
           </div>

@@ -22,10 +22,12 @@ import {
   DollarSign,
   Stethoscope,
   Sparkles,
-  UserCheck
+  UserCheck,
+  Plus
 } from 'lucide-react';
 import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
 import DoctorCardItem from '@/components/DoctorCardItem';
+import AddDoctorModal from '@/components/hospital/AddDoctorModal';
 import { BD_DIVISIONS_MAP, ALL_BD_DISTRICTS, getDivisionByDistrict } from '@/components/CustomLocationSelector';
 import { FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 
@@ -233,8 +235,9 @@ function HospitalDoctorsDirectoryContent() {
     doctorName: string;
   } | null>(null);
 
-  // Global Toast
+  // Global Toast & Add Doctor Modal
   const [feedbackToast, setFeedbackToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showAddDoctorModal, setShowAddDoctorModal] = useState(false);
 
   // 1. Ultra-Fast Parallel Data Loading & Cache Hydration
   const loadInitialData = async () => {
@@ -670,15 +673,25 @@ function HospitalDoctorsDirectoryContent() {
               )}
             </div>
 
-            {/* Sky Blue Filter Button */}
+            {/* Filter Button */}
             <button
               type="button"
               onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className="bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-bold text-xs sm:text-sm px-4 sm:px-6 py-3 rounded-2xl flex items-center gap-1.5 sm:gap-2 shadow-xs transition-all cursor-pointer shrink-0"
-              title="ফিল্টার অপশন টগল করুন"
+              className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-3 rounded-2xl flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer shrink-0"
+              title="Toggle filters"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>ফিল্টার</span>
+              <span className="hidden xs:inline">ফিল্টার</span>
+            </button>
+
+            {/* Add Doctor Button */}
+            <button
+              type="button"
+              onClick={() => setShowAddDoctorModal(true)}
+              className="bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-bold text-xs sm:text-sm px-3.5 sm:px-5 py-3 rounded-2xl flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Doctor</span>
             </button>
 
           </div>
@@ -935,6 +948,15 @@ function HospitalDoctorsDirectoryContent() {
           </div>
         </div>
       )}
+
+      {/* Add Doctor Modal */}
+      <AddDoctorModal
+        isOpen={showAddDoctorModal}
+        onClose={() => setShowAddDoctorModal(false)}
+        hospitalId={selectedHospitalId}
+        hospitalName={hospitalData?.name || 'Hospital'}
+        onDoctorAdded={() => loadInitialData()}
+      />
 
     </div>
   );

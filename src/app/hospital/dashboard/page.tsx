@@ -343,7 +343,7 @@ function HospitalDashboardContent() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-bold text-nuvicaNavy-950">
-                  Specialist Doctors Directory ({filteredDoctors.length})
+                  Specialist Doctors
                 </h2>
               </div>
               <p className="text-xs text-slate-400 font-medium">

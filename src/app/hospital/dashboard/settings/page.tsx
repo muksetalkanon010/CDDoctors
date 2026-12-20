@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   ChevronLeft,
+  ChevronDown,
   Menu,
   Building2,
   Stethoscope,
@@ -117,10 +118,16 @@ function SettingsPageContent() {
   };
 
   // Close dropdown on outside click
+  const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
+  const typeDropdownRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (optionsMenuRef.current && !optionsMenuRef.current.contains(event.target as Node)) {
         setShowOptionsMenu(false);
+      }
+      if (typeDropdownRef.current && !typeDropdownRef.current.contains(event.target as Node)) {
+        setIsTypeDropdownOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -625,7 +632,7 @@ function SettingsPageContent() {
                       className="w-full px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                     >
                       <LogOut className="w-3.5 h-3.5 text-rose-600" />
-                      <span>Sign Out (লগআউট)</span>
+                      <span>Sign Out</span>
                     </button>
                   </div>
                 </div>
@@ -669,29 +676,17 @@ function SettingsPageContent() {
 
         <form onSubmit={handleSaveProfile} className="space-y-4">
           
-          {/* ========================================================================= */}
-          {/* 🌟 1. BRANDING & MEDIA (Logo & Cover Banner)                               */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                1. Visual Branding (Logo & Cover Banner)
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Official hospital logo and wide cover banner displayed on your public profile.
-              </p>
-            </div>
+          {/* 1. Branding */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+            <h3 className="font-bold text-sm text-slate-900">Branding</h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-              
-              {/* Logo / Profile Picture */}
-              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
-                <span className="text-xs font-bold text-slate-700 block">
-                  Hospital Logo (1:1 Ratio)
-                </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Logo */}
+              <div className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-3">
+                <span className="text-xs font-semibold text-slate-600 block">Logo</span>
 
                 <div className="flex items-center gap-3">
-                  <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                  <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
                     {editForm.logoUrl ? (
                       <img
                         src={editForm.logoUrl}
@@ -705,9 +700,9 @@ function SettingsPageContent() {
 
                   <div className="flex-1 space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer shadow-2xs">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer">
                         <Upload className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Upload File</span>
+                        <span>Upload</span>
                         <input
                           type="file"
                           accept="image/*"
@@ -720,7 +715,7 @@ function SettingsPageContent() {
                         <button
                           type="button"
                           onClick={() => updateField('logoUrl', '')}
-                          className="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
                         >
                           Remove
                         </button>
@@ -730,9 +725,9 @@ function SettingsPageContent() {
                     <button
                       type="button"
                       onClick={() => setShowLogoUrlInput(!showLogoUrlInput)}
-                      className="text-[11px] text-sky-600 hover:underline font-medium block"
+                      className="text-[11px] text-sky-600 hover:underline font-medium block cursor-pointer"
                     >
-                      {showLogoUrlInput ? 'Hide image URL input' : 'Or enter image URL'}
+                      {showLogoUrlInput ? 'Hide URL' : 'Use image URL'}
                     </button>
                   </div>
                 </div>
@@ -743,17 +738,15 @@ function SettingsPageContent() {
                     value={editForm.logoUrl}
                     onChange={(e) => updateField('logoUrl', e.target.value)}
                     placeholder="https://example.com/logo.png"
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-sky-500"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-sky-500"
                   />
                 )}
               </div>
 
               {/* Cover Banner */}
-              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
+              <div className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 block">
-                    Cover Banner Photo (16:9 Ratio)
-                  </span>
+                  <span className="text-xs font-semibold text-slate-600 block">Cover Banner</span>
                   {editForm.coverUrl && (
                     <button
                       type="button"
@@ -775,15 +768,15 @@ function SettingsPageContent() {
                   ) : (
                     <div className="text-center p-3 text-slate-400">
                       <Camera className="w-5 h-5 mx-auto mb-1 opacity-60" />
-                      <span className="text-xs">No cover image uploaded</span>
+                      <span className="text-xs">No banner uploaded</span>
                     </div>
                   )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer shadow-2xs">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer">
                     <Upload className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Upload Banner</span>
+                    <span>Upload</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -795,9 +788,9 @@ function SettingsPageContent() {
                   <button
                     type="button"
                     onClick={() => setShowCoverUrlInput(!showCoverUrlInput)}
-                    className="text-[11px] text-sky-600 hover:underline font-medium"
+                    className="text-[11px] text-sky-600 hover:underline font-medium cursor-pointer"
                   >
-                    {showCoverUrlInput ? 'Hide URL input' : 'Or enter banner URL'}
+                    {showCoverUrlInput ? 'Hide URL' : 'Use banner URL'}
                   </button>
                 </div>
 
@@ -807,74 +800,103 @@ function SettingsPageContent() {
                     value={editForm.coverUrl}
                     onChange={(e) => updateField('coverUrl', e.target.value)}
                     placeholder="https://example.com/banner.jpg"
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-sky-500"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white outline-none focus:border-sky-500"
                   />
                 )}
               </div>
-
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 2. GENERAL INFO & ACCREDITATION                                        */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                2. General Information & Accreditation
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Hospital title, establishment year, institution category, and DGHS registration.
-              </p>
-            </div>
+          {/* 2. General Information */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+            <h3 className="font-bold text-sm text-slate-900">General Information</h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="sm:col-span-2">
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
                   Hospital Name *
                 </label>
                 <input
                   type="text"
                   value={editForm.name}
                   onChange={(e) => updateField('name', e.target.value)}
-                  placeholder="e.g. Chuadanga Medical Center"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  placeholder="Enter hospital name"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                   required
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+              <div className="relative" ref={typeDropdownRef}>
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
                   Institution Type
                 </label>
-                <select
-                  value={editForm.hospitalType}
-                  onChange={(e) => updateField('hospitalType', e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white cursor-pointer"
+                <button
+                  type="button"
+                  onClick={() => setIsTypeDropdownOpen((prev) => !prev)}
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                    isTypeDropdownOpen
+                      ? 'bg-white border-sky-500 ring-2 ring-sky-500/20 text-slate-900'
+                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                  }`}
                 >
-                  {HOSPITAL_TYPE_OPTIONS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
+                  <span className="truncate">{editForm.hospitalType || 'Private Hospital'}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                      isTypeDropdownOpen ? 'rotate-180 text-sky-600' : 'text-slate-400'
+                    }`}
+                  />
+                </button>
+
+                <div
+                  className={`absolute left-0 right-0 top-full mt-1.5 z-50 grid transition-all duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top ${
+                    isTypeDropdownOpen
+                      ? 'grid-rows-[1fr] opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                      : 'grid-rows-[0fr] opacity-0 -translate-y-1.5 scale-[0.98] pointer-events-none'
+                  }`}
+                >
+                  <div className="overflow-hidden rounded-2xl bg-white border border-slate-200/90 shadow-xl">
+                    <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+                      {HOSPITAL_TYPE_OPTIONS.map((t) => {
+                        const isSelected = editForm.hospitalType === t;
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => {
+                              updateField('hospitalType', t);
+                              setIsTypeDropdownOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-bold transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-sky-600 text-white shadow-xs'
+                                : 'text-slate-700 hover:bg-sky-50 hover:text-sky-900'
+                            }`}
+                          >
+                            <span>{t}</span>
+                            {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-white" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  DGHS / BMDC License Number
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  License Number
                 </label>
                 <input
                   type="text"
                   value={editForm.licenseNumber}
                   onChange={(e) => updateField('licenseNumber', e.target.value)}
                   placeholder="e.g. DGHS-12345"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
                   Established Year
                 </label>
                 <input
@@ -884,159 +906,129 @@ function SettingsPageContent() {
                   value={editForm.establishedYear}
                   onChange={(e) => updateField('establishedYear', e.target.value)}
                   placeholder="e.g. 2014"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Public URL Slug (Permanent Handle)
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  URL Slug
                 </label>
                 <input
                   type="text"
                   value={hospitalData?.slug || ''}
                   disabled
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-400 bg-slate-50 cursor-not-allowed"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-400 bg-slate-50 cursor-not-allowed"
                 />
               </div>
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 3. ABOUT HOSPITAL PROFILE (PUBLIC TAB)                                 */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                3. About Hospital (Public Profile Bio)
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Detailed description of medical expertise, patient services, and specialty care shown under the "About Hospital" tab.
-              </p>
-            </div>
-
+          {/* 3. About Hospital */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
+            <h3 className="font-bold text-sm text-slate-900">About Hospital</h3>
             <textarea
               rows={4}
               value={editForm.description}
               onChange={(e) => updateField('description', e.target.value)}
-              placeholder="e.g. Chuadanga Medical Center is a premier healthcare institution providing expert doctor consultations, 24-hour emergency trauma care, modern operation theatres, and diagnostic laboratory services..."
-              className="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-sky-500 bg-white leading-relaxed"
+              placeholder="Write a brief overview of your hospital and services..."
+              className="w-full p-3.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-sky-500 bg-white leading-relaxed"
             />
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 4. CONTACT INFORMATION & EMERGENCY HOTLINE                             */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                4. Contact Information & Hotlines
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Direct phone numbers for emergency admission, central reception, email, and web.
-              </p>
-            </div>
+          {/* 4. Contact Information */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+            <h3 className="font-bold text-sm text-slate-900">Contact</h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="text-xs font-bold text-rose-700 block mb-1">
-                  24/7 Emergency Hotline *
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  Emergency Hotline *
                 </label>
                 <input
                   type="text"
                   value={editForm.emergencyPhone}
                   onChange={(e) => updateField('emergencyPhone', e.target.value)}
-                  placeholder="e.g. 01700-000000"
-                  className="w-full px-3.5 py-2 rounded-xl border border-rose-200 text-xs sm:text-sm font-bold text-rose-900 outline-none focus:border-rose-500 bg-rose-50/20"
+                  placeholder="01700-000000"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Reception & Appointment Phone *
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  Reception Phone *
                 </label>
                 <input
                   type="text"
                   value={editForm.phone}
                   onChange={(e) => updateField('phone', e.target.value)}
-                  placeholder="e.g. 01700-111222"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  placeholder="01700-111222"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Official Email Address
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  Email
                 </label>
                 <input
                   type="email"
                   value={editForm.email}
                   onChange={(e) => updateField('email', e.target.value)}
                   placeholder="contact@hospital.com"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Official Website
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  Website
                 </label>
                 <input
                   type="url"
                   value={editForm.website}
                   onChange={(e) => updateField('website', e.target.value)}
                   placeholder="https://www.hospital.com"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                 />
               </div>
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 5. LOCATION & GOOGLE MAPS (GET DIRECTIONS)                             */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                5. Location & Google Maps Navigation (Get Directions)
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Physical street address and Google Maps location link powering the "Get Directions" button on your public website.
-              </p>
-            </div>
+          {/* 5. Location & Map */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+            <h3 className="font-bold text-sm text-slate-900">Location & Map</h3>
 
-            <div className="space-y-3 pt-1">
+            <div className="space-y-3">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Full Physical Address *
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  Address *
                 </label>
                 <input
                   type="text"
                   value={editForm.address}
                   onChange={(e) => updateField('address', e.target.value)}
-                  placeholder="e.g. Court Road, Chuadanga Sadar, Chuadanga"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  placeholder="Street address, district"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                   required
                 />
               </div>
 
-              {/* Google Maps Direction URL */}
-              <div className="p-3.5 rounded-xl border border-sky-200 bg-sky-50/40 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
-                    <Navigation className="w-3.5 h-3.5 text-sky-600" />
-                    <span>Google Maps Location URL (Get Directions Button)</span>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Google Maps URL
                   </label>
                   {editForm.googleMapUrl && (
                     <a
                       href={editForm.googleMapUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[11px] font-bold text-sky-700 hover:underline flex items-center gap-1"
+                      className="text-[11px] font-semibold text-sky-600 hover:underline flex items-center gap-1"
                     >
-                      <span>Test Map Link</span>
+                      <span>Open Map</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
@@ -1045,18 +1037,14 @@ function SettingsPageContent() {
                   type="url"
                   value={editForm.googleMapUrl}
                   onChange={(e) => updateField('googleMapUrl', e.target.value)}
-                  placeholder="e.g. https://maps.app.goo.gl/abcdefg123456"
-                  className="w-full px-3 py-2 rounded-xl border border-sky-300 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  placeholder="https://maps.app.goo.gl/..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                 />
-                <p className="text-[11px] text-slate-500 leading-tight">
-                  Paste your Google Maps pin link or share link. Patients clicking "Get Directions" on your profile will open GPS navigation directly here.
-                </p>
               </div>
 
-              {/* Coordinates (Optional) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">
                     Latitude (Optional)
                   </label>
                   <input
@@ -1064,13 +1052,13 @@ function SettingsPageContent() {
                     step="any"
                     value={editForm.latitude}
                     onChange={(e) => updateField('latitude', e.target.value)}
-                    placeholder="e.g. 23.6425"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                    placeholder="23.6425"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">
                     Longitude (Optional)
                   </label>
                   <input
@@ -1078,78 +1066,57 @@ function SettingsPageContent() {
                     step="any"
                     value={editForm.longitude}
                     onChange={(e) => updateField('longitude', e.target.value)}
-                    placeholder="e.g. 88.8521"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                    placeholder="88.8521"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                   />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 6. OPERATING HOURS & VISITING SCHEDULE                                 */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                6. Operating Hours & Visiting Schedule
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Inpatient visiting hours and outpatient consultation timings.
-              </p>
-            </div>
+          {/* 6. Operating Hours */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+            <h3 className="font-bold text-sm text-slate-900">Operating Hours</h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Inpatient Visiting Hours
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  Visiting Hours
                 </label>
                 <input
                   type="text"
                   value={editForm.visitingHours}
                   onChange={(e) => updateField('visitingHours', e.target.value)}
-                  placeholder="e.g. 04:30 PM - 07:30 PM (Daily)"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  placeholder="04:30 PM - 07:30 PM (Daily)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Outdoor OPD Timings
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  OPD Hours
                 </label>
                 <input
                   type="text"
                   value={editForm.outdoorHours}
                   onChange={(e) => updateField('outdoorHours', e.target.value)}
-                  placeholder="e.g. 08:00 AM - 09:00 PM (Emergency 24/7)"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
+                  placeholder="08:00 AM - 09:00 PM"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 bg-white"
                 />
               </div>
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 7. LIVE BED & ICU CAPACITY                                             */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                7. Live Bed & ICU Capacity (Real-Time Counter)
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Real-time bed availability shown under the "Live Bed Counter" widget on your profile.
-              </p>
-            </div>
+          {/* 7. Bed & ICU Capacity */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+            <h3 className="font-bold text-sm text-slate-900">Bed & ICU Capacity</h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
-              
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               {/* General Beds */}
-              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2">
-                <span className="text-xs font-bold text-slate-800 block">
-                  General Inpatient Beds
-                </span>
+              <div className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-2">
+                <span className="text-xs font-bold text-slate-800 block">General Beds</span>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Total Beds:</span>
+                  <span className="text-slate-500">Total</span>
                   <input
                     type="number"
                     min="0"
@@ -1158,11 +1125,11 @@ function SettingsPageContent() {
                       setCapacity({ ...capacity, totalBeds: Math.max(0, parseInt(e.target.value) || 0) });
                       setHasUnsavedChanges(true);
                     }}
-                    className="w-20 px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-900 bg-white text-right"
+                    className="w-20 px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-900 bg-white text-right"
                   />
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Available:</span>
+                  <span className="text-slate-500">Available</span>
                   <input
                     type="number"
                     min="0"
@@ -1171,23 +1138,23 @@ function SettingsPageContent() {
                       setCapacity({ ...capacity, availableBeds: Math.max(0, parseInt(e.target.value) || 0) });
                       setHasUnsavedChanges(true);
                     }}
-                    className="w-20 px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-emerald-700 bg-white text-right"
+                    className="w-20 px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold text-sky-700 bg-white text-right"
                   />
                 </div>
               </div>
 
               {/* ICU */}
-              <div className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
-                capacity.hasICU ? 'border-sky-300 bg-sky-50/30' : 'border-slate-200 bg-slate-50/60'
+              <div className={`p-3.5 rounded-2xl border transition-all space-y-2.5 ${
+                capacity.hasICU ? 'border-sky-200 bg-sky-50/30' : 'border-slate-200/80 bg-slate-50/40'
               }`}>
-                <div 
+                <div
                   onClick={() => {
                     setCapacity({ ...capacity, hasICU: !capacity.hasICU });
                     setHasUnsavedChanges(true);
                   }}
                   className="flex items-center justify-between cursor-pointer"
                 >
-                  <span className="text-xs font-bold text-slate-800">ICU Facility</span>
+                  <span className="text-xs font-bold text-slate-800">ICU</span>
                   <div className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${capacity.hasICU ? 'bg-sky-600' : 'bg-slate-300'}`}>
                     <div className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${capacity.hasICU ? 'translate-x-3.5' : 'translate-x-0'}`} />
                   </div>
@@ -1196,7 +1163,7 @@ function SettingsPageContent() {
                 {capacity.hasICU ? (
                   <div className="space-y-1.5 pt-1 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Total ICU:</span>
+                      <span className="text-slate-500">Total</span>
                       <input
                         type="number"
                         min="0"
@@ -1205,11 +1172,11 @@ function SettingsPageContent() {
                           setCapacity({ ...capacity, icuBeds: Math.max(0, parseInt(e.target.value) || 0) });
                           setHasUnsavedChanges(true);
                         }}
-                        className="w-16 px-1.5 py-0.5 rounded border border-slate-300 text-xs font-bold text-right bg-white"
+                        className="w-16 px-1.5 py-0.5 rounded-lg border border-slate-200 text-xs font-bold text-right bg-white"
                       />
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Vacant:</span>
+                      <span className="text-slate-500">Available</span>
                       <input
                         type="number"
                         min="0"
@@ -1218,27 +1185,27 @@ function SettingsPageContent() {
                           setCapacity({ ...capacity, availableIcuBeds: Math.max(0, parseInt(e.target.value) || 0) });
                           setHasUnsavedChanges(true);
                         }}
-                        className="w-16 px-1.5 py-0.5 rounded border border-slate-300 text-xs font-bold text-rose-700 text-right bg-white"
+                        className="w-16 px-1.5 py-0.5 rounded-lg border border-slate-200 text-xs font-bold text-sky-700 text-right bg-white"
                       />
                     </div>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-400">ICU currently not configured</p>
+                  <p className="text-[11px] text-slate-400">Disabled</p>
                 )}
               </div>
 
               {/* Cabin Rooms */}
-              <div className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
-                capacity.hasCabin ? 'border-sky-300 bg-sky-50/30' : 'border-slate-200 bg-slate-50/60'
+              <div className={`p-3.5 rounded-2xl border transition-all space-y-2.5 ${
+                capacity.hasCabin ? 'border-sky-200 bg-sky-50/30' : 'border-slate-200/80 bg-slate-50/40'
               }`}>
-                <div 
+                <div
                   onClick={() => {
                     setCapacity({ ...capacity, hasCabin: !capacity.hasCabin });
                     setHasUnsavedChanges(true);
                   }}
                   className="flex items-center justify-between cursor-pointer"
                 >
-                  <span className="text-xs font-bold text-slate-800">Cabin Rooms</span>
+                  <span className="text-xs font-bold text-slate-800">Cabins</span>
                   <div className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${capacity.hasCabin ? 'bg-sky-600' : 'bg-slate-300'}`}>
                     <div className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${capacity.hasCabin ? 'translate-x-3.5' : 'translate-x-0'}`} />
                   </div>
@@ -1247,7 +1214,7 @@ function SettingsPageContent() {
                 {capacity.hasCabin ? (
                   <div className="space-y-1.5 pt-1 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Total Cabins:</span>
+                      <span className="text-slate-500">Total</span>
                       <input
                         type="number"
                         min="0"
@@ -1256,11 +1223,11 @@ function SettingsPageContent() {
                           setCapacity({ ...capacity, totalCabins: Math.max(0, parseInt(e.target.value) || 0) });
                           setHasUnsavedChanges(true);
                         }}
-                        className="w-16 px-1.5 py-0.5 rounded border border-slate-300 text-xs font-bold text-right bg-white"
+                        className="w-16 px-1.5 py-0.5 rounded-lg border border-slate-200 text-xs font-bold text-right bg-white"
                       />
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Vacant:</span>
+                      <span className="text-slate-500">Available</span>
                       <input
                         type="number"
                         min="0"
@@ -1269,20 +1236,20 @@ function SettingsPageContent() {
                           setCapacity({ ...capacity, availableCabins: Math.max(0, parseInt(e.target.value) || 0) });
                           setHasUnsavedChanges(true);
                         }}
-                        className="w-16 px-1.5 py-0.5 rounded border border-slate-300 text-xs font-bold text-sky-700 text-right bg-white"
+                        className="w-16 px-1.5 py-0.5 rounded-lg border border-slate-200 text-xs font-bold text-sky-700 text-right bg-white"
                       />
                     </div>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-400">Cabins not configured</p>
+                  <p className="text-[11px] text-slate-400">Disabled</p>
                 )}
               </div>
 
               {/* Central Oxygen */}
-              <div className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
-                capacity.hasCentralOxygen ? 'border-teal-300 bg-teal-50/30' : 'border-slate-200 bg-slate-50/60'
+              <div className={`p-3.5 rounded-2xl border transition-all space-y-2.5 ${
+                capacity.hasCentralOxygen ? 'border-sky-200 bg-sky-50/30' : 'border-slate-200/80 bg-slate-50/40'
               }`}>
-                <div 
+                <div
                   onClick={() => {
                     setCapacity({ ...capacity, hasCentralOxygen: !capacity.hasCentralOxygen });
                     setHasUnsavedChanges(true);
@@ -1290,34 +1257,25 @@ function SettingsPageContent() {
                   className="flex items-center justify-between cursor-pointer"
                 >
                   <span className="text-xs font-bold text-slate-800">Central Oxygen</span>
-                  <div className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${capacity.hasCentralOxygen ? 'bg-teal-600' : 'bg-slate-300'}`}>
+                  <div className={`w-8 h-4.5 rounded-full p-0.5 transition-colors ${capacity.hasCentralOxygen ? 'bg-sky-600' : 'bg-slate-300'}`}>
                     <div className={`w-3.5 h-3.5 rounded-full bg-white transition-transform ${capacity.hasCentralOxygen ? 'translate-x-3.5' : 'translate-x-0'}`} />
                   </div>
                 </div>
 
                 <p className="text-[11px] text-slate-500 leading-tight">
-                  {capacity.hasCentralOxygen ? 'Central manifold supply operational' : 'Cylinder oxygen supply'}
+                  {capacity.hasCentralOxygen ? '24/7 central supply' : 'Cylinder backup'}
                 </p>
               </div>
-
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 8. FACILITIES & MEDICAL UNITS (PUBLIC TAB)                             */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
+          {/* 8. Facilities */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                  8. Medical Facilities & Units ({editForm.facilities?.length || 0})
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Select available amenities and clinical units shown under the "Facilities" tab.
-                </p>
-              </div>
+              <h3 className="font-bold text-sm text-slate-900">
+                Facilities ({editForm.facilities?.length || 0})
+              </h3>
 
-              {/* Add Custom Facility Input */}
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
@@ -1329,31 +1287,30 @@ function SettingsPageContent() {
                       handleAddCustomFacility();
                     }
                   }}
-                  placeholder="Add custom facility..."
+                  placeholder="Add facility..."
                   className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white outline-none focus:border-sky-500 w-44"
                 />
                 <button
                   type="button"
                   onClick={handleAddCustomFacility}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition cursor-pointer shrink-0 flex items-center gap-1"
                 >
-                  <Plus className="w-3.5 h-3.5 inline mr-1" />
-                  Add
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
                 </button>
               </div>
             </div>
 
-            {/* Facilities Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {allFacilitiesList.map((facilityName) => {
                 const isSelected = editForm.facilities.includes(facilityName);
                 return (
                   <div
                     key={facilityName}
                     onClick={() => toggleFacility(facilityName)}
-                    className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
+                    className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between cursor-pointer transition-all ${
                       isSelected
-                        ? 'border-sky-400 bg-sky-50/70 text-sky-950 shadow-2xs'
+                        ? 'border-sky-400 bg-sky-50/70 text-sky-950'
                         : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                     }`}
                   >
@@ -1373,52 +1330,35 @@ function SettingsPageContent() {
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 9. DIAGNOSTIC TESTS & LAB PRICING (PUBLIC TAB)                         */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs">
+          {/* 9. Diagnostic Tests */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                  9. Diagnostic & Pathology Tests Pricing
-                </h3>
+                <h3 className="font-bold text-sm text-slate-900">Diagnostic Tests</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Configure test prices (CBC, X-Ray, CT Scan, USG) shown under the "Tests & Pricing" tab.
+                  Manage lab and imaging test prices.
                 </p>
               </div>
 
               <Link
                 href={`/hospital/dashboard/tests?hospitalId=${selectedHospitalId}`}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
               >
-                <Activity className="w-3.5 h-3.5 text-sky-400" />
-                <span>Manage Tests & Pricing ↗</span>
+                <Activity className="w-3.5 h-3.5" />
+                <span>Manage Tests</span>
               </Link>
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* 🌟 10. PUBLIC NOTICE BOARD                                                */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-3">
-            <div className="flex items-center gap-2">
-              <Megaphone className="w-4 h-4 text-amber-500 shrink-0" />
-              <div>
-                <h3 className="font-bold text-sm sm:text-base text-slate-900">
-                  10. Emergency Notice Board (Public Announcement Banner)
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Top flash notice banner displayed at the head of your public profile for announcements.
-                </p>
-              </div>
-            </div>
-
+          {/* 10. Notice Board */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
+            <h3 className="font-bold text-sm text-slate-900">Notice Board</h3>
             <textarea
               rows={2}
               value={editForm.noticeText}
               onChange={(e) => updateField('noticeText', e.target.value)}
-              placeholder="e.g. Free Eye Screening & Diabetes Camp this Friday. Dedicated 24-hour cardiac ambulance is operational."
-              className="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-sky-500 bg-white"
+              placeholder="Optional public announcement banner..."
+              className="w-full p-3.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-sky-500 bg-white"
             />
           </div>
 

@@ -30,84 +30,118 @@ export async function GET(request: Request) {
     const hospitalSlug = searchParams.get('hospitalSlug');
     const date = searchParams.get('date') || new Date().toISOString().split('T')[0];
 
-    // Determine target hospital with direct indexed query
+    // Fast parallel fetch when hospitalId is known (1 DB roundtrip instead of 4)
     let hospital: any = null;
-    if (hospitalIdParam) {
-      hospital = await db.hospital.findUnique({
-        where: { id: hospitalIdParam },
-        select: { id: true, name: true, slug: true, address: true, phone: true },
-      });
-    } else if (hospitalSlug) {
-      hospital = await db.hospital.findUnique({
-        where: { slug: hospitalSlug },
-        select: { id: true, name: true, slug: true, address: true, phone: true },
-      });
-    }
+    let doctors: any[] = [];
+    let appointments: any[] = [];
 
-    // Fallback if not found or no param provided
-    if (!hospital) {
-      hospital = await db.hospital.findFirst({
-        where: {
-          status: 'ACTIVE',
-          OR: [
-            { slug: { contains: 'chuadanga-medical-center' } },
-            { name: { contains: 'Chuadanga Medical Center' } },
-          ],
-        },
-        select: { id: true, name: true, slug: true, address: true, phone: true },
-      });
+    const doctorSelect = {
+      id: true,
+      name: true,
+      degrees: true,
+      specialization: true,
+      consultationFee: true,
+      chamberRoom: true,
+      phone: true,
+      hospitalId: true,
+      createdAt: true,
+      department: { select: { id: true, nameBn: true, nameEn: true } },
+    } as const;
+
+    if (hospitalIdParam) {
+      const [hospRes, docsRes, apptsRes] = await Promise.all([
+        db.hospital.findUnique({
+          where: { id: hospitalIdParam },
+          select: { id: true, name: true, slug: true, address: true, phone: true, noticeText: true },
+        }),
+        db.doctor.findMany({
+          where: {
+            OR: [
+              { hospitalId: hospitalIdParam },
+              { schedules: { some: { hospitalId: hospitalIdParam, approvalStatus: 'APPROVED' } } },
+            ],
+            status: 'ACTIVE',
+          },
+          select: {
+            ...doctorSelect,
+            schedules: {
+              where: { hospitalId: hospitalIdParam },
+              select: { id: true, hospitalId: true, roomNumber: true, consultationFee: true },
+            },
+          },
+          orderBy: { name: 'asc' },
+        }),
+        db.appointment.findMany({
+          where: {
+            appointmentDate: date,
+            OR: [
+              { hospitalId: hospitalIdParam },
+              { hospitalId: null, doctor: { hospitalId: hospitalIdParam } },
+            ],
+          },
+          orderBy: { serialNumber: 'asc' },
+        }),
+      ]);
+
+      hospital = hospRes;
+      doctors = docsRes;
+      const doctorIdSet = new Set(docsRes.map((d) => d.id));
+      appointments = apptsRes.filter((a) => doctorIdSet.has(a.doctorId));
+    } else {
+      if (hospitalSlug) {
+        hospital = await db.hospital.findUnique({
+          where: { slug: hospitalSlug },
+          select: { id: true, name: true, slug: true, address: true, phone: true, noticeText: true },
+        });
+      }
+
       if (!hospital) {
         hospital = await db.hospital.findFirst({
           where: { status: 'ACTIVE' },
-          select: { id: true, name: true, slug: true, address: true, phone: true },
+          select: { id: true, name: true, slug: true, address: true, phone: true, noticeText: true },
         });
+      }
+
+      if (hospital) {
+        const [docsRes, apptsRes] = await Promise.all([
+          db.doctor.findMany({
+            where: {
+              OR: [
+                { hospitalId: hospital.id },
+                { schedules: { some: { hospitalId: hospital.id, approvalStatus: 'APPROVED' } } },
+              ],
+              status: 'ACTIVE',
+            },
+            select: {
+              ...doctorSelect,
+              schedules: {
+                where: { hospitalId: hospital.id },
+                select: { id: true, hospitalId: true, roomNumber: true, consultationFee: true },
+              },
+            },
+            orderBy: { name: 'asc' },
+          }),
+          db.appointment.findMany({
+            where: {
+              appointmentDate: date,
+              OR: [
+                { hospitalId: hospital.id },
+                { hospitalId: null, doctor: { hospitalId: hospital.id } },
+              ],
+            },
+            orderBy: { serialNumber: 'asc' },
+          }),
+        ]);
+
+        doctors = docsRes;
+        const doctorIdSet = new Set(docsRes.map((d) => d.id));
+        appointments = apptsRes.filter((a) => doctorIdSet.has(a.doctorId));
       }
     }
 
     if (!hospital) {
       return NextResponse.json({ success: false, error: 'কোনো সক্রিয় হাসপাতাল পাওয়া যায়নি।' }, { status: 404 });
     }
-
-    // Lightweight list for hospital switcher dropdown (without heavy aggregations)
-    const allHospitals = await db.hospital.findMany({
-      where: { status: 'ACTIVE' },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-      },
-      orderBy: { name: 'asc' },
-    });
-
-    // Fetch all active doctors for this hospital (direct and approved affiliations)
-    const doctors = await db.doctor.findMany({
-      where: {
-        OR: [
-          { hospitalId: hospital.id },
-          { schedules: { some: { hospitalId: hospital.id, approvalStatus: 'APPROVED' } } },
-        ],
-        status: 'ACTIVE',
-      },
-      include: {
-        department: { select: { id: true, nameBn: true, nameEn: true } },
-        schedules: { where: { hospitalId: hospital.id } },
-      },
-      orderBy: { name: 'asc' },
-    });
-
-    // Fetch all appointments for these doctors on the selected date for THIS hospital
-    const doctorIds = doctors.map((d) => d.id);
-    const appointments = await db.appointment.findMany({
-      where: {
-        doctorId: { in: doctorIds },
-        appointmentDate: date,
-        OR: [
-          { hospitalId: hospital.id },
-          { hospitalId: null }
-        ],
-      },
-      orderBy: { serialNumber: 'asc' },
-    });
 
     // Group appointments by doctor
     const apptMap: Record<string, any[]> = {};
@@ -124,6 +158,11 @@ export async function GET(request: Request) {
     let totalRevenueToday = 0;
 
     const doctorQueues = doctors.map((doc) => {
+      const v = doc.createdAt ? new Date(doc.createdAt).getTime() : 1;
+      const docWithPhoto = {
+        ...doc,
+        photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(doc.id)}&v=${v}`,
+      };
       const docAppts = apptMap[doc.id] || [];
       const total = docAppts.length;
       const waiting = docAppts.filter((a) => a.queueStatus === 'WAITING').length;
@@ -157,7 +196,7 @@ export async function GET(request: Request) {
         chamberRoom,
         consultationFee,
         phone: doc.phone,
-        photoUrl: doc.photoUrl,
+        photoUrl: docWithPhoto.photoUrl,
         department: doc.department,
         schedules: doc.schedules,
         stats: {
@@ -183,8 +222,8 @@ export async function GET(request: Request) {
         slug: hospital.slug,
         address: hospital.address,
         phone: hospital.phone,
+        noticeText: hospital.noticeText || '',
       },
-      hospitalsList: allHospitals,
       date,
       overallStats: {
         totalToday,
@@ -219,118 +258,136 @@ export async function POST(request: Request) {
       isWalkIn = true,
     } = body;
 
-    if (!doctorId || !patientName || !patientPhone) {
+    if (!doctorId || !patientName || !String(patientName).trim()) {
       return NextResponse.json(
-        { success: false, error: 'ডাক্তার, রোগীর নাম ও মোবাইল নম্বর আবশ্যক।' },
+        { success: false, error: 'ডাক্তার ও রোগীর নাম আবশ্যক।' },
         { status: 400 }
       );
     }
 
+    const cleanPhone = typeof patientPhone === 'string' && patientPhone.trim() ? patientPhone.trim() : '';
     const date = appointmentDate || new Date().toISOString().split('T')[0];
 
-    const doctor = await db.doctor.findUnique({
-      where: { id: doctorId },
-      include: { hospital: true, schedules: true },
-    });
+    const [doctor, targetHospital, lastAppt] = await Promise.all([
+      db.doctor.findUnique({
+        where: { id: doctorId },
+        select: {
+          id: true,
+          name: true,
+          specialization: true,
+          degrees: true,
+          consultationFee: true,
+          chamberRoom: true,
+          chamberAddress: true,
+          hospitalId: true,
+          hospital: { select: { id: true, name: true, address: true, phone: true } },
+          schedules: {
+            select: {
+              id: true,
+              hospitalId: true,
+              dayOfWeek: true,
+              startTime: true,
+              slotDurationMinutes: true,
+              roomNumber: true,
+              consultationFee: true,
+            },
+          },
+        },
+      }),
+      hospitalId
+        ? db.hospital.findUnique({
+            where: { id: hospitalId },
+            select: { id: true, name: true, address: true, phone: true },
+          })
+        : Promise.resolve(null),
+      db.appointment.findFirst({
+        where: {
+          doctorId,
+          appointmentDate: date,
+          ...(hospitalId
+            ? {
+                OR: [{ hospitalId }, { hospitalId: null }],
+              }
+            : {}),
+        },
+        orderBy: { serialNumber: 'desc' },
+        select: { serialNumber: true },
+      }),
+    ]);
 
     if (!doctor) {
       return NextResponse.json({ success: false, error: 'ডাক্তার খুঁজে পাওয়া যায়নি।' }, { status: 404 });
     }
 
     const targetHospitalId = hospitalId || doctor.hospitalId;
-    let targetHospital: any = null;
-    if (targetHospitalId) {
-      targetHospital = await db.hospital.findUnique({
-        where: { id: targetHospitalId },
-        select: { id: true, name: true, address: true, phone: true },
-      });
-    }
 
     const dateObj = new Date(date);
     const dayOfWeek = dateObj.getDay();
-    // Prioritize schedule matching this hospital and day of week
-    const schedule = doctor.schedules.find((s) => s.hospitalId === targetHospitalId && s.dayOfWeek === dayOfWeek) 
-      || doctor.schedules.find((s) => s.hospitalId === targetHospitalId)
-      || doctor.schedules.find((s) => s.dayOfWeek === dayOfWeek)
-      || doctor.schedules[0];
+    const schedule =
+      doctor.schedules.find((s) => s.hospitalId === targetHospitalId && s.dayOfWeek === dayOfWeek) ||
+      doctor.schedules.find((s) => s.hospitalId === targetHospitalId) ||
+      doctor.schedules.find((s) => s.dayOfWeek === dayOfWeek) ||
+      doctor.schedules[0];
 
     const resolvedRoom = schedule?.roomNumber || doctor.chamberRoom || '';
     const resolvedFee = schedule?.consultationFee ?? doctor.consultationFee ?? 500;
     const resolvedHospitalName = targetHospital?.name || doctor.hospital?.name || doctor.chamberAddress || 'হাসপাতাল চেম্বার';
     const resolvedHospitalAddress = targetHospital?.address || doctor.hospital?.address || '';
 
-    // Atomically generate serial number and create appointment
-    const newAppointment = await db.$transaction(async (tx) => {
-      const lastAppt = await tx.appointment.findFirst({
-        where: { 
-          doctorId, 
-          appointmentDate: date,
-          ...(targetHospitalId ? {
-            OR: [
-              { hospitalId: targetHospitalId },
-              { hospitalId: null }
-            ]
-          } : {})
-        },
-        orderBy: { serialNumber: 'desc' },
-        select: { serialNumber: true },
-      });
+    const nextSerial = (lastAppt?.serialNumber || 0) + 1;
 
-      const nextSerial = (lastAppt?.serialNumber || 0) + 1;
+    let estimatedTimeStr = '';
+    let calculatedTimeSlot = '16:00';
 
-      let estimatedTimeStr = '';
-      let calculatedTimeSlot = '16:00';
+    if (schedule && schedule.startTime) {
+      const [sH, sM] = schedule.startTime.split(':').map(Number);
+      const duration = schedule.slotDurationMinutes || 15;
+      const totalMinutes = sH * 60 + sM + (nextSerial - 1) * duration;
+      const calcH = Math.floor(totalMinutes / 60);
+      const calcM = totalMinutes % 60;
+      calculatedTimeSlot = `${calcH.toString().padStart(2, '0')}:${calcM.toString().padStart(2, '0')}`;
+      estimatedTimeStr = formatBanglaTime(calculatedTimeSlot);
+    }
 
-      if (schedule && schedule.startTime) {
-        const [sH, sM] = schedule.startTime.split(':').map(Number);
-        const duration = schedule.slotDurationMinutes || 15;
-        const totalMinutes = sH * 60 + sM + (nextSerial - 1) * duration;
-        const calcH = Math.floor(totalMinutes / 60);
-        const calcM = totalMinutes % 60;
-        calculatedTimeSlot = `${calcH.toString().padStart(2, '0')}:${calcM.toString().padStart(2, '0')}`;
-        estimatedTimeStr = formatBanglaTime(calculatedTimeSlot);
-      }
+    const dateStr = date.replace(/-/g, '');
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const appointmentCode = `APT-${dateStr}-${nextSerial.toString().padStart(2, '0')}-${randomSuffix}`;
 
-      const dateStr = date.replace(/-/g, '');
-      const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-      const appointmentCode = `APT-${dateStr}-${nextSerial.toString().padStart(2, '0')}-${randomSuffix}`;
-
-      const created = await tx.appointment.create({
-        data: {
-          appointmentCode,
-          serialNumber: nextSerial,
-          doctorId,
-          hospitalId: targetHospitalId,
-          patientName: patientName.trim(),
-          patientPhone: patientPhone.trim(),
-          patientAge: Number(patientAge) || 28,
-          patientGender: patientGender || 'Male',
-          visitReason: visitReason || (isWalkIn ? 'চেম্বার ওয়াক-ইন ভিজিট' : 'ফোন বুকিং'),
-          appointmentDate: date,
-          timeSlot: calculatedTimeSlot,
-          estimatedTime: estimatedTimeStr,
-          chamberName: resolvedHospitalName,
-          scheduleId: schedule?.id || null,
-          isWalkIn,
-          status: 'CONFIRMED',
-          queueStatus: 'WAITING',
-          paymentStatus: 'PENDING',
-        },
-      });
-
-      return created;
+    const newAppointment = await db.appointment.create({
+      data: {
+        appointmentCode,
+        serialNumber: nextSerial,
+        doctorId,
+        hospitalId: targetHospitalId,
+        patientName: String(patientName).trim(),
+        patientPhone: cleanPhone,
+        patientAge: Number(patientAge) || 28,
+        patientGender: patientGender || 'Male',
+        visitReason: visitReason || (isWalkIn ? 'চেম্বার ওয়াক-ইন ভিজিট' : 'ফোন বুকিং'),
+        appointmentDate: date,
+        timeSlot: calculatedTimeSlot,
+        estimatedTime: estimatedTimeStr,
+        chamberName: resolvedHospitalName,
+        scheduleId: schedule?.id || null,
+        isWalkIn,
+        status: 'CONFIRMED',
+        queueStatus: 'WAITING',
+        paymentStatus: 'PENDING',
+      },
     });
 
-    createAppointmentNotification({
-      patientPhone: patientPhone.trim(),
-      patientName: patientName.trim(),
-      doctorName: doctor.name,
-      hospitalName: resolvedHospitalName,
-      serialNumber: newAppointment.serialNumber ?? 1,
-      appointmentCode: newAppointment.appointmentCode,
-      appointmentDate: date,
-      roomNumber: resolvedRoom,
-    }).catch(() => {});
+    if (cleanPhone) {
+      createAppointmentNotification({
+        patientPhone: cleanPhone,
+        patientName: String(patientName).trim(),
+        doctorName: doctor.name,
+        hospitalName: resolvedHospitalName,
+        serialNumber: newAppointment.serialNumber ?? 1,
+        appointmentCode: newAppointment.appointmentCode,
+        appointmentDate: date,
+        roomNumber: resolvedRoom,
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,
@@ -366,30 +423,76 @@ export async function PATCH(request: Request) {
       );
     }
 
+    const now = new Date();
     const dataToUpdate: any = { queueStatus };
     if (queueStatus === 'CALLING') {
-      dataToUpdate.calledAt = new Date();
+      dataToUpdate.calledAt = now;
     } else if (queueStatus === 'COMPLETED') {
-      dataToUpdate.completedAt = new Date();
+      dataToUpdate.completedAt = now;
       dataToUpdate.status = 'COMPLETED';
       dataToUpdate.paymentStatus = 'PAID';
     } else if (queueStatus === 'CANCELLED') {
       dataToUpdate.status = 'CANCELLED';
+    } else if (queueStatus === 'WAITING') {
+      dataToUpdate.status = 'CONFIRMED';
     }
 
-    const updated = await db.appointment.update({
-      where: { id: appointmentId },
-      data: dataToUpdate,
-      include: {
-        doctor: {
-          select: {
-            id: true,
-            name: true,
-            chamberRoom: true,
+    let updated: any;
+    if (queueStatus === 'CALLING') {
+      const target = await db.appointment.findUnique({
+        where: { id: appointmentId },
+        select: { id: true, doctorId: true, appointmentDate: true },
+      });
+
+      if (!target) {
+        return NextResponse.json({ success: false, error: 'অ্যাপয়েন্টমেন্ট পাওয়া যায়নি।' }, { status: 404 });
+      }
+
+      const [, updatedAppt] = await db.$transaction([
+        db.appointment.updateMany({
+          where: {
+            doctorId: target.doctorId,
+            appointmentDate: target.appointmentDate,
+            id: { not: target.id },
+            queueStatus: { in: ['CALLING', 'IN_CONSULTATION'] },
+          },
+          data: {
+            queueStatus: 'COMPLETED',
+            status: 'COMPLETED',
+            paymentStatus: 'PAID',
+            completedAt: now,
+          },
+        }),
+        db.appointment.update({
+          where: { id: appointmentId },
+          data: dataToUpdate,
+          include: {
+            doctor: {
+              select: {
+                id: true,
+                name: true,
+                chamberRoom: true,
+              },
+            },
+          },
+        }),
+      ]);
+      updated = updatedAppt;
+    } else {
+      updated = await db.appointment.update({
+        where: { id: appointmentId },
+        data: dataToUpdate,
+        include: {
+          doctor: {
+            select: {
+              id: true,
+              name: true,
+              chamberRoom: true,
+            },
           },
         },
-      },
-    });
+      });
+    }
 
     return NextResponse.json({
       success: true,
