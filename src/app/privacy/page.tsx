@@ -12,7 +12,7 @@ export default function PrivacyPolicyPage() {
         <h1 className="text-3xl font-black text-slate-900 mb-6">গোপনীয়তা নীতি (Privacy Policy)</h1>
         
         <p className="text-slate-600 mb-6 leading-relaxed">
-          <strong>CD Doctors (HealthBD)</strong> চুয়াডাঙ্গা জেলার রোগীদের নির্ভুল স্বাস্থ্যসেবা, বিশেষজ্ঞ ডাক্তারদের চেম্বার ও সিরিয়াল সংক্রান্ত তথ্য প্রদানে প্রতিশ্রুতিবদ্ধ। এই প্ল্যাটফর্ম ব্যবহারকারীদের তথ্যের সর্বোচ্চ গোপনীয়তা ও সুরক্ষা নিশ্চিত করে।
+          <strong>CD Doctors (HealthBD)</strong> বাংলাদেশের ৬৪ জেলার রোগীদের নির্ভুল স্বাস্থ্যসেবা, বিশেষজ্ঞ ডাক্তারদের চেম্বার ও সিরিয়াল সংক্রান্ত তথ্য প্রদানে প্রতিশ্রুতিবদ্ধ। এই প্ল্যাটফর্ম ব্যবহারকারীদের তথ্যের সর্বোচ্চ গোপনীয়তা ও সুরক্ষা নিশ্চিত করে।
         </p>
 
         <h2 className="text-xl font-bold text-slate-800 mt-6 mb-3">১. সংগৃহীত তথ্য</h2>

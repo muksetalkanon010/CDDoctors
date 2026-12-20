@@ -88,6 +88,13 @@ export const metadata: Metadata = {
     locale: 'bn_BD',
     type: 'website',
   },
+  icons: {
+    icon: [
+      { url: '/logo.png', type: 'image/png' },
+    ],
+    shortcut: '/logo.png',
+    apple: '/logo.png',
+  },
 };
 
 

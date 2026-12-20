@@ -43,15 +43,15 @@ export default function Footer() {
               </span>
             </Link>
             <p className="text-slate-400 leading-relaxed font-medium">
-              A healthcare discovery platform for Chuadanga, Bangladesh.
+              A nationwide healthcare discovery &amp; telemedicine platform across all 64 districts of Bangladesh.
             </p>
           </div>
 
           {/* Col 2: Directory Links */}
           <div className="space-y-3">
-            <h4 className="text-white font-black text-sm uppercase tracking-wider">Chuadanga Healthcare</h4>
+            <h4 className="text-white font-black text-sm uppercase tracking-wider">Bangladesh Healthcare</h4>
             <ul className="space-y-2 font-medium">
-              <li><Link href="/hospitals" className="hover:text-sky-400 transition-colors">Hospitals in Chuadanga</Link></li>
+              <li><Link href="/hospitals" className="hover:text-sky-400 transition-colors">Hospitals Directory</Link></li>
               <li><Link href="/doctors" className="hover:text-sky-400 transition-colors">Specialist Doctors</Link></li>
               <li><Link href="/blood" className="hover:text-sky-400 transition-colors">Blood Donor Directory</Link></li>
               <li><Link href="/emergency" className="hover:text-sky-400 transition-colors">24/7 Emergency Ambulance</Link></li>
@@ -62,9 +62,9 @@ export default function Footer() {
 
           {/* Col 3: Platform Location & Contact */}
           <div className="space-y-3">
-            <h4 className="text-white font-black text-sm uppercase tracking-wider">Chuadanga Support</h4>
+            <h4 className="text-white font-black text-sm uppercase tracking-wider">Support &amp; Contact</h4>
             <div className="space-y-2 text-slate-400 font-medium">
-              <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-sky-400" /> Chuadanga, Bangladesh</p>
+              <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-sky-400" /> Bangladesh (All 64 Districts)</p>
               <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-sky-400" /> +880 761-62588</p>
               <p className="flex items-center gap-2"><Mail className="w-4 h-4 text-sky-400" /> support@cddoctors.com</p>
             </div>
@@ -72,7 +72,7 @@ export default function Footer() {
         </div>
 
         <div className="pt-8 border-t border-nuvicaNavy-900 flex flex-col sm:flex-row items-center justify-between gap-4 font-semibold text-slate-400 text-xs">
-          <p>© 2026 CD Doctors. Serving Chuadanga, Bangladesh.</p>
+          <p>© 2026 CD Doctors. Serving all 64 districts of Bangladesh.</p>
           <p className="flex items-center gap-1.5">
             Designed & Developed by <span className="font-extrabold text-sky-400">Mukset Al Kanon</span>
           </p>
