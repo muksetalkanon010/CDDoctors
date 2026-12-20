@@ -369,9 +369,10 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
   const [showTelemedicineModal, setShowTelemedicineModal] = useState(false);
 
   const specializationBn =
-    doc.department?.nameBn ||
     SPECIALIZATION_BANGLA_MAP[doc.specialization] ||
-    doc.specialization;
+    doc.specialization ||
+    doc.department?.nameBn ||
+    '';
   const doctorNameBn = formatDoctorNameBangla(doc.name);
 
   // Group schedules by distinct chamber / hospital

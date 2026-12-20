@@ -300,7 +300,7 @@ export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps)
           {mobileDoctors.map((doctor, idx) => {
             const isActive = N <= 1 || idx === currentIndex;
             const docNameBn = getDoctorBanglaName(doctor.name);
-            const deptName = doctor.department?.nameBn || doctor.specialization || 'বিশেষজ্ঞ বিভাগ';
+            const deptName = doctor.specialization || doctor.department?.nameBn || 'বিশেষজ্ঞ বিভাগ';
             const hospitalName = doctor.hospital?.name || 'চুয়াডাঙ্গা হাসপাতাল';
 
             return (
@@ -402,7 +402,7 @@ export default function HomeDoctorCarousel({ doctors }: HomeDoctorCarouselProps)
           >
             {desktopDoctors.map((doctor, idx) => {
               const docNameBn = getDoctorBanglaName(doctor.name);
-              const deptName = doctor.department?.nameBn || doctor.specialization || 'বিশেষজ্ঞ বিভাগ';
+              const deptName = doctor.specialization || doctor.department?.nameBn || 'বিশেষজ্ঞ বিভাগ';
               const hospitalName = doctor.hospital?.name || 'চুয়াডাঙ্গা হাসপাতাল';
 
               return (

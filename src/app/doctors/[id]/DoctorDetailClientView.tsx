@@ -689,9 +689,10 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
   };
 
   const specializationBn =
-    doctor.department?.nameBn ||
     SPECIALIZATION_BANGLA_MAP[doctor.specialization] ||
-    doctor.specialization;
+    doctor.specialization ||
+    doctor.department?.nameBn ||
+    '';
 
   const doctorNameBn = formatDoctorNameBangla(doctor.name);
 

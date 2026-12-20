@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
-  const deptName = doctor.department?.nameBn || doctor.specialization;
+  const deptName = doctor.specialization || doctor.department?.nameBn;
   const hospitalName = doctor.hospital?.name ? ` - ${doctor.hospital.name}` : '';
 
   return {
@@ -107,7 +107,7 @@ export default async function DoctorProfilePage({ params }: PageProps) {
     notFound();
   }
 
-  const deptName = doctor.department?.nameBn || doctor.specialization;
+  const deptName = doctor.specialization || doctor.department?.nameBn;
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Physician',

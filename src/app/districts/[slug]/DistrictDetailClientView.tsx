@@ -47,7 +47,7 @@ export default function DistrictDetailClientView({
   const specialties = useMemo(() => {
     const set = new Set<string>();
     initialDoctors.forEach((d) => {
-      const spec = d.department?.nameBn || d.specialization;
+      const spec = d.specialization || d.department?.nameBn;
       if (spec) set.add(spec);
     });
     return Array.from(set);
