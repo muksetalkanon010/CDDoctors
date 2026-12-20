@@ -32,8 +32,11 @@ export async function POST(request: Request) {
       // Ignore
     }
 
-    // Fallback for Master Admin when DB is unseeded in serverless environment
+    // Fallback demo accounts ONLY allowed in non-production environments
+    const isDev = process.env.NODE_ENV !== 'production';
+
     if (
+      isDev &&
       !user &&
       (inputAccount.toLowerCase() === 'admin@cddoctors.com' || inputAccount === '01700000000' || inputAccount.toLowerCase() === 'admin') &&
       password === 'admin123'
@@ -47,11 +50,12 @@ export async function POST(request: Request) {
         hospitalId: null,
         district: 'চুয়াডাঙ্গা',
         passwordHash: '',
+        isDevFallback: true,
       };
     }
 
-    // Fallback for Demo Patient User Account
     if (
+      isDev &&
       !user &&
       (inputAccount === '01711112233' || inputAccount.toLowerCase() === 'demo' || inputAccount.toLowerCase() === 'patient' || inputAccount.toLowerCase() === 'user@cddoctors.com') &&
       (password === '123456' || password === 'password123')
@@ -65,6 +69,7 @@ export async function POST(request: Request) {
         hospitalId: null,
         district: 'চুয়াডাঙ্গা',
         passwordHash: '',
+        isDevFallback: true,
       };
     }
 
@@ -72,7 +77,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'মোবাইল নম্বর বা পাসওয়ার্ড ভুল হয়েছে।' }, { status: 401 });
     }
 
-    if (user.passwordHash) {
+    if (!user.isDevFallback) {
+      if (!user.passwordHash) {
+        return NextResponse.json({ error: 'মোবাইল নম্বর বা পাসওয়ার্ড ভুল হয়েছে।' }, { status: 401 });
+      }
       const isValidPassword = await comparePassword(password, user.passwordHash);
       if (!isValidPassword) {
         return NextResponse.json({ error: 'মোবাইল নম্বর বা পাসওয়ার্ড ভুল হয়েছে।' }, { status: 401 });

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import DoctorCardItem from '@/components/DoctorCardItem';
 import { compressImageFile } from '@/lib/imageCompress';
+import AdminDropdown from '@/components/admin/AdminDropdown';
 
 const WEEK_DAYS = [
   { id: 6, short: 'Sat', bn: 'শনি' },
@@ -555,23 +556,25 @@ function CreateDoctorForm() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="space-y-1.5 sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700">Assigned Hospital Chamber *</label>
-              <select
-                name="hospitalId"
-                required
-                value={formData.hospitalId}
-                onChange={handleInputChange}
-                className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 cursor-pointer"
-              >
-                <option value="">Select Hospital</option>
-                {hospitals.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    🏥 {h.name} — {h.address}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <AdminDropdown
+              className="sm:col-span-2"
+              label="Assigned Hospital Chamber *"
+              value={formData.hospitalId}
+              onChange={(val) =>
+                handleInputChange({
+                  target: { name: 'hospitalId', value: val },
+                } as React.ChangeEvent<HTMLSelectElement>)
+              }
+              placeholder="Select Hospital"
+              searchable
+              options={[
+                { value: '', label: 'Select Hospital' },
+                ...hospitals.map((h) => ({
+                  value: h.id,
+                  label: `${h.name} — ${h.address}`,
+                })),
+              ]}
+            />
 
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700">Consultation Fee (৳) *</label>

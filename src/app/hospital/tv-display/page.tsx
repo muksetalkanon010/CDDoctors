@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { 
   Building2, 
   Volume2, 
@@ -244,19 +244,60 @@ function playHospitalChime() {
 }
 
 function HospitalTvDisplayContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const hospitalId = searchParams.get('hospitalId') || '';
   const hospitalSlug = searchParams.get('hospitalSlug') || searchParams.get('slug') || '';
+  const urlDeviceToken = searchParams.get('deviceToken') || '';
+  const urlDoctorId = searchParams.get('doctorId') || '';
 
   const [hospital, setHospital] = useState<any>(null);
   const [doctors, setDoctors] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [focusedDoctorId, setFocusedDoctorId] = useState<string | null>(null);
+  const [focusedDoctorId, setFocusedDoctorId] = useState<string | null>(urlDoctorId || null);
+  const [lockedByPairing, setLockedByPairing] = useState<boolean>(false);
+  const [customTickerText, setCustomTickerText] = useState<string>('');
+  const [brandTickers, setBrandTickers] = useState<string[]>([]);
+  const [tickerDurationSec, setTickerDurationSec] = useState<number>(34);
   const [currentTime, setCurrentTime] = useState<string>('');
   const [currentDate, setCurrentDate] = useState<string>('');
   const prevCallingIdsRef = useRef<Set<string>>(new Set());
+  const tickerSegmentRef = useRef<HTMLDivElement>(null);
+
+  const hospitalDescription = (hospital?.description || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const hospitalTickerPart =
+    customTickerText.trim() ||
+    hospital?.noticeText?.trim() ||
+    hospitalDescription ||
+    `${hospital?.name || 'হাসপাতাল'} আপনাকে স্বাগতম`;
+  const combinedTickerText = [hospitalTickerPart, ...brandTickers.filter(Boolean)].join('   •   ');
+
+  // Keep constant pixel-per-second reading speed regardless of text length
+  useEffect(() => {
+    const TICKER_SPEED_PX_PER_SEC = 65;
+    const measure = () => {
+      const width = tickerSegmentRef.current?.scrollWidth || 0;
+      if (width > 0) {
+        const duration = Math.max(18, Math.round((width / TICKER_SPEED_PX_PER_SEC) * 10) / 10);
+        setTickerDurationSec(duration);
+      } else {
+        // Fallback estimate based on character length
+        const approxDuration = Math.max(20, Math.round(combinedTickerText.length * 0.14));
+        setTickerDurationSec(approxDuration);
+      }
+    };
+
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', measure);
+    };
+  }, [combinedTickerText]);
 
   // Clock in Bangla
   useEffect(() => {
@@ -283,20 +324,64 @@ function HospitalTvDisplayContent() {
     return () => clearInterval(interval);
   }, []);
 
-  // Fetch Live Queue Data
+  // Fetch Live Queue Data (Strictly bound to paired deviceToken, hospitalId, or hospitalSlug)
   const fetchTvQueue = useCallback(async () => {
     try {
-      let url = '/api/hospital/reception/queue?';
-      if (hospitalId) url += `hospitalId=${hospitalId}`;
-      else if (hospitalSlug) url += `hospitalSlug=${hospitalSlug}`;
+      let activeDeviceToken = urlDeviceToken;
+      if (!activeDeviceToken && !hospitalId && !hospitalSlug && typeof window !== 'undefined') {
+        try {
+          activeDeviceToken = localStorage.getItem('cd_tv_device_token') || '';
+        } catch {}
+      }
+
+      // Zero-mismatch guard: never fall back to a random hospital
+      if (!activeDeviceToken && !hospitalId && !hospitalSlug) {
+        router.replace('/tv');
+        return;
+      }
+
+      let url = '/api/hospital/reception/queue?strict=1';
+      if (activeDeviceToken) {
+        url += `&deviceToken=${encodeURIComponent(activeDeviceToken)}`;
+      } else if (hospitalId) {
+        url += `&hospitalId=${encodeURIComponent(hospitalId)}`;
+      } else if (hospitalSlug) {
+        url += `&hospitalSlug=${encodeURIComponent(hospitalSlug)}`;
+      }
 
       const res = await fetch(url);
       const data = await res.json();
-      if (data.success) {
-        setHospital(data.hospital);
-        setDoctors(data.doctors || []);
 
-        // Detect if any new patient is being called to play audio chime
+      if (res.status === 403 && data.code === 'UNPAIRED') {
+        try {
+          localStorage.removeItem('cd_tv_device_token');
+        } catch {}
+        router.replace('/tv');
+        return;
+      }
+
+      if (data.success) {
+        let nextDoctors: any[] = data.doctors || [];
+        if (data.tvScreen) {
+          const remoteSingleDoctorId = data.tvScreen.doctorId || null;
+          setLockedByPairing(Boolean(remoteSingleDoctorId));
+          setFocusedDoctorId(remoteSingleDoctorId);
+          setCustomTickerText(data.tvScreen.tickerText || '');
+
+          if (!remoteSingleDoctorId && Array.isArray(data.tvScreen.visibleDoctorIds) && data.tvScreen.visibleDoctorIds.length > 0) {
+            const docMap = new Map(nextDoctors.map((d: any) => [d.id, d]));
+            const filtered = data.tvScreen.visibleDoctorIds
+              .map((id: string) => docMap.get(id))
+              .filter(Boolean);
+            if (filtered.length > 0) {
+              nextDoctors = filtered;
+            }
+          }
+        }
+        setHospital(data.hospital);
+        setDoctors(nextDoctors);
+        setBrandTickers(Array.isArray(data.brandTickers) ? data.brandTickers : []);
+
         const currentCallingIds = new Set<string>();
         (data.doctors || []).forEach((d: any) => {
           (d.appointments || []).forEach((a: any) => {
@@ -306,7 +391,6 @@ function HospitalTvDisplayContent() {
           });
         });
 
-        // Check if there is a new call
         let hasNewCall = false;
         currentCallingIds.forEach((id) => {
           if (!prevCallingIdsRef.current.has(id)) {
@@ -325,7 +409,7 @@ function HospitalTvDisplayContent() {
     } finally {
       setLoading(false);
     }
-  }, [hospitalId, hospitalSlug, soundEnabled]);
+  }, [hospitalId, hospitalSlug, urlDeviceToken, soundEnabled, router]);
 
   useEffect(() => {
     fetchTvQueue();
@@ -334,26 +418,44 @@ function HospitalTvDisplayContent() {
     return () => clearInterval(interval);
   }, [fetchTvQueue]);
 
-  // Escape exits single-doctor focus mode
+  // Keyboard shortcuts: Escape exits single-doctor mode; Enter/OK or F toggles fullscreen
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && focusedDoctorId) {
+      if (e.key === 'Escape' && focusedDoctorId && !lockedByPairing) {
         setFocusedDoctorId(null);
+      } else if (e.key === 'Enter' || e.key === 'f' || e.key === 'F') {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
       }
     };
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [focusedDoctorId]);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, [focusedDoctorId, lockedByPairing]);
 
   // Fullscreen Toggle
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
-      setIsFullscreen(true);
     } else {
       document.exitFullscreen().catch(() => {});
-      setIsFullscreen(false);
     }
+  };
+
+  // Tap/click on any empty area toggles fullscreen without blocking buttons or doctor cards
+  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('button, a, [data-tv-card="true"]')) return;
+    toggleFullscreen();
   };
 
   const isSingleModeActive = Boolean(
@@ -361,7 +463,10 @@ function HospitalTvDisplayContent() {
   );
 
   return (
-    <div className={`min-h-screen ${isSingleModeActive ? 'bg-white' : 'bg-[#F4F8FC]'} text-slate-800 antialiased flex flex-col justify-between select-none overflow-hidden`}>
+    <div
+      onClick={handleCanvasClick}
+      className={`min-h-screen ${isSingleModeActive ? 'bg-white' : 'bg-[#F4F8FC]'} text-slate-800 antialiased flex flex-col justify-between select-none overflow-hidden`}
+    >
       {/* Top TV Branding & Clock Bar (Sky-Blue #649DD3) */}
       <header className="bg-[#649DD3] px-6 py-3 flex items-center justify-between gap-4 shadow-xs shrink-0">
         {/* Left: Hospital Logo (Circle) & Name */}
@@ -464,13 +569,15 @@ function HospitalTvDisplayContent() {
                         {/* Right Side: Doctor Photo, Name, Specialization & Degrees */}
                         <div className="lg:col-span-4 bg-[#F8FBFF] p-6 sm:p-8 flex flex-col items-center justify-between text-center relative min-h-0">
                           <div className="w-full flex items-center justify-end gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setFocusedDoctorId(null)}
-                              className="text-xs font-semibold text-slate-500 hover:text-slate-800 bg-white border border-slate-200/80 px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer"
-                            >
-                              সব ডাক্তার
-                            </button>
+                            {!lockedByPairing && (
+                              <button
+                                type="button"
+                                onClick={() => setFocusedDoctorId(null)}
+                                className="text-xs font-semibold text-slate-500 hover:text-slate-800 bg-white border border-slate-200/80 px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer"
+                              >
+                                সব ডাক্তার
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={toggleFullscreen}
@@ -520,6 +627,7 @@ function HospitalTvDisplayContent() {
                   return (
                     <div
                       key={doc.id}
+                      data-tv-card="true"
                       onClick={() => setFocusedDoctorId(doc.id)}
                       title="ফুল স্ক্রিনে দেখতে ক্লিক করুন"
                       className={`rounded-3xl bg-white transition-all duration-300 flex flex-col justify-between overflow-hidden min-h-0 cursor-pointer ${
@@ -583,29 +691,28 @@ function HospitalTvDisplayContent() {
           .tv-ticker-track {
             display: flex;
             width: max-content;
-            animation: tvTickerLoop 34s linear infinite;
+            animation-name: tvTickerLoop;
+            animation-timing-function: linear;
+            animation-iteration-count: infinite;
           }
         `}</style>
 
-        {/* Left: Continuous Scrolling Ticker */}
+        {/* Left: Continuous Scrolling Ticker (Constant Reading Speed) */}
         <div className="flex-1 min-w-0 overflow-hidden">
-          <div className="tv-ticker-track items-center">
-            {[0, 1].map((dupIdx) => {
-              const customNotice = hospital?.noticeText?.trim();
-              const tickerText = customNotice
-                ? `${customNotice}   •   ২৪ ঘণ্টা জরুরি বিভাগ, আধুনিক ডায়াগনস্টিক ল্যাব ও বিশেষজ্ঞ ডাক্তার সেবা চালু রয়েছে   •   ${hospital?.name || 'আমাদের হাসপাতালে'} আপনাকে স্বাগতম`
-                : `${hospital?.name || 'আমাদের হাসপাতালে'} আপনাকে স্বাগতম   •   ২৪ ঘণ্টা জরুরি বিভাগ ও অ্যাম্বুলেন্স সেবা চালু রয়েছে   •   আধুনিক প্যাথলজি, ডিজিটাল এক্স-রে, আল্ট্রাসনোগ্রাম ও ইসিজি পরীক্ষা নিয়মিত করা হয়   •   সিরিয়াল অনুযায়ী নির্ধারিত সময়ে চেম্বারে প্রবেশ করুন`;
-
-              return (
-                <div
-                  key={dupIdx}
-                  className="flex items-center whitespace-nowrap text-sm sm:text-base font-bold tracking-wide px-6"
-                >
-                  <span>{tickerText}</span>
-                  <span className="mx-8 text-white/60">•</span>
-                </div>
-              );
-            })}
+          <div
+            className="tv-ticker-track items-center"
+            style={{ animationDuration: `${tickerDurationSec}s` }}
+          >
+            {[0, 1].map((dupIdx) => (
+              <div
+                key={dupIdx}
+                ref={dupIdx === 0 ? tickerSegmentRef : undefined}
+                className="flex items-center whitespace-nowrap text-sm sm:text-base font-bold tracking-wide px-6"
+              >
+                <span>{combinedTickerText}</span>
+                <span className="mx-8 text-white/60">•</span>
+              </div>
+            ))}
           </div>
         </div>
 

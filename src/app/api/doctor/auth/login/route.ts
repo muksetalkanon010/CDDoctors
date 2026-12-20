@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import crypto from 'crypto';
+import { signDoctorToken, DOCTOR_COOKIE_NAME } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,12 +44,14 @@ export async function POST(request: Request) {
       );
     }
 
-    if (doctor.passwordHash && doctor.passwordHash !== hashedPassword) {
-      const isDemoMatch =
-        (doctor.email === 'dr.hasan@cddoctors.com' || doctor.email === 'dr.shapla@cddoctors.com') &&
-        (password === 'password123' || password === 'doctor123');
+    const isDev = process.env.NODE_ENV !== 'production';
+    const isDemoMatch =
+      isDev &&
+      (doctor.email === 'dr.hasan@cddoctors.com' || doctor.email === 'dr.shapla@cddoctors.com') &&
+      (password === 'password123' || password === 'doctor123');
 
-      if (!isDemoMatch) {
+    if (!isDemoMatch) {
+      if (!doctor.passwordHash || doctor.passwordHash !== hashedPassword) {
         return NextResponse.json(
           { success: false, error: 'ভুল পাসওয়ার্ড। আবার চেষ্টা করুন।' },
           { status: 401 }
@@ -74,9 +77,11 @@ export async function POST(request: Request) {
       },
     });
 
-    // Set secure auth cookie
-    response.cookies.set('cddoctor_session', doctor.id, {
+    // Set signed JWT auth cookie
+    response.cookies.set(DOCTOR_COOKIE_NAME, signDoctorToken(doctor.id), {
       httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 24 * 30, // 30 days
     });

@@ -15,14 +15,15 @@ function serveDataUrlOrRedirect(rawUrl: string | null | undefined, fallbackUrl: 
   }
 
   if (val.startsWith('data:image/')) {
-    const match = val.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    const match = val.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/i);
     if (match) {
-      const mimeType = match[1];
+      const mimeType = match[1].toLowerCase();
       const buffer = Buffer.from(match[2], 'base64');
       return new NextResponse(buffer, {
         status: 200,
         headers: {
           'Content-Type': mimeType,
+          'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
         },
       });

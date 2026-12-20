@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { comparePassword } from '@/lib/auth';
+import { comparePassword, signToken, AUTH_COOKIE_NAME } from '@/lib/auth';
 
 export async function POST(request: Request) {
   try {
@@ -76,7 +76,15 @@ export async function POST(request: Request) {
       redirectUrl = `/hospital/reception?hospitalId=${staff.hospitalId}&doctorId=${staff.doctorId}`;
     }
 
-    return NextResponse.json({
+    const token = signToken({
+      userId: staff.id,
+      name: staff.name,
+      email: `${staff.phone}@staff.cddoctors.com`,
+      role: 'HOSPITAL_STAFF',
+      hospitalId: staff.hospitalId,
+    });
+
+    const response = NextResponse.json({
       success: true,
       staff: {
         id: staff.id,
@@ -90,6 +98,16 @@ export async function POST(request: Request) {
         redirectUrl,
       },
     });
+
+    response.cookies.set(AUTH_COOKIE_NAME, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60,
+      path: '/',
+    });
+
+    return response;
   } catch (error: any) {
     console.error('Error logging in hospital staff:', error);
     return NextResponse.json(

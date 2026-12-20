@@ -10,6 +10,7 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
+    await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN']);
     const donor = await db.bloodDonor.findUnique({
       where: { id: params.id },
     });

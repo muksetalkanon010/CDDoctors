@@ -59,6 +59,7 @@ export default function Navbar() {
   const isDoctorPortal = pathname === '/doctor' || pathname.startsWith('/doctor/');
   const isAdminPortal = pathname === '/admin' || pathname.startsWith('/admin/');
   const isHospitalPortal = pathname === '/hospital' || pathname.startsWith('/hospital/');
+  const isTvRoute = pathname === '/tv' || pathname.startsWith('/tv/') || pathname.includes('/tv-display');
   const isAuthPage = 
     pathname === '/login' || 
     pathname.startsWith('/login/') || 
@@ -67,16 +68,16 @@ export default function Navbar() {
 
   // Fetch user session
   useEffect(() => {
-    if (isDoctorPortal || isAdminPortal || isHospitalPortal || isAuthPage) return;
+    if (isDoctorPortal || isAdminPortal || isHospitalPortal || isTvRoute || isAuthPage) return;
     fetch('/api/auth/me')
       .then((res) => res.json())
       .then((data) => {
         if (data.user) setUser(data.user);
       })
       .catch(() => setUser(null));
-  }, [pathname, isDoctorPortal, isAdminPortal, isHospitalPortal, isAuthPage]);
+  }, [pathname, isDoctorPortal, isAdminPortal, isHospitalPortal, isTvRoute, isAuthPage]);
 
-  if (isAuthPage || isDoctorPortal || isAdminPortal || isHospitalPortal) {
+  if (isAuthPage || isDoctorPortal || isAdminPortal || isHospitalPortal || isTvRoute) {
     return null;
   }
 

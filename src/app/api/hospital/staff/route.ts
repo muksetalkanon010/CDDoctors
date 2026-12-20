@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { hashPassword } from '@/lib/auth';
+import { hashPassword, requireHospitalAccess } from '@/lib/auth';
 
 export async function GET(request: Request) {
   try {
@@ -11,9 +11,28 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'hospitalId is required' }, { status: 400 });
     }
 
+    try {
+      await requireHospitalAccess(hospitalId, ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN']);
+    } catch (err: any) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: err?.message === 'FORBIDDEN' ? 403 : 401 }
+      );
+    }
+
     const staffList = await db.hospitalStaff.findMany({
       where: { hospitalId },
-      include: {
+      select: {
+        id: true,
+        hospitalId: true,
+        name: true,
+        phone: true,
+        role: true,
+        doctorId: true,
+        notes: true,
+        isActive: true,
+        lastLoginAt: true,
+        createdAt: true,
         doctor: {
           select: {
             id: true,
@@ -43,6 +62,15 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: 'নাম, মোবাইল নম্বর এবং পাসওয়ার্ড আবশ্যক।' },
         { status: 400 }
+      );
+    }
+
+    try {
+      await requireHospitalAccess(hospitalId, ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN']);
+    } catch (err: any) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: err?.message === 'FORBIDDEN' ? 403 : 401 }
       );
     }
 
@@ -101,6 +129,22 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'staffId is required' }, { status: 400 });
     }
 
+    const existingStaff = await db.hospitalStaff.findUnique({
+      where: { id: staffId },
+      select: { hospitalId: true },
+    });
+    if (!existingStaff) {
+      return NextResponse.json({ success: false, error: 'Staff not found' }, { status: 404 });
+    }
+    try {
+      await requireHospitalAccess(existingStaff.hospitalId, ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN']);
+    } catch (err: any) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: err?.message === 'FORBIDDEN' ? 403 : 401 }
+      );
+    }
+
     const updateData: any = {};
     if (name) updateData.name = name.trim();
     if (phone) updateData.phone = phone.trim();
@@ -149,6 +193,22 @@ export async function DELETE(request: Request) {
 
     if (!staffId) {
       return NextResponse.json({ success: false, error: 'staffId is required' }, { status: 400 });
+    }
+
+    const existingStaff = await db.hospitalStaff.findUnique({
+      where: { id: staffId },
+      select: { hospitalId: true },
+    });
+    if (!existingStaff) {
+      return NextResponse.json({ success: false, error: 'Staff not found' }, { status: 404 });
+    }
+    try {
+      await requireHospitalAccess(existingStaff.hospitalId, ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN']);
+    } catch (err: any) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: err?.message === 'FORBIDDEN' ? 403 : 401 }
+      );
     }
 
     await db.hospitalStaff.delete({

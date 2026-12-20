@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
+import { requireHospitalAccess } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,15 @@ export async function GET(request: Request) {
 
     if (!hospitalId) {
       return NextResponse.json({ success: false, error: 'hospitalId is required' }, { status: 400 });
+    }
+
+    try {
+      await requireHospitalAccess(hospitalId, ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN']);
+    } catch (err: any) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: err?.message === 'FORBIDDEN' ? 403 : 401 }
+      );
     }
 
     const cacheKey = `${hospitalId}_${status}`;
@@ -78,6 +88,19 @@ export async function PATCH(request: Request) {
     }
 
     const targetIds = scheduleIds && scheduleIds.length > 0 ? scheduleIds : [scheduleId];
+
+    const firstSchedule = await db.doctorSchedule.findUnique({
+      where: { id: targetIds[0] },
+      select: { hospitalId: true },
+    });
+    try {
+      await requireHospitalAccess(firstSchedule?.hospitalId, ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN']);
+    } catch (err: any) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: err?.message === 'FORBIDDEN' ? 403 : 401 }
+      );
+    }
 
     if (action === 'APPROVE') {
       await db.doctorSchedule.updateMany({

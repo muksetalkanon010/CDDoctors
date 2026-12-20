@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import '@/app/globals.css';
 import { usePathname, useRouter } from 'next/navigation';
+import { prefetchAdminApi } from '@/lib/adminCache';
 import { 
   LayoutDashboard, 
   Building2, 
@@ -20,7 +21,8 @@ import {
   Droplet,
   KeyRound,
   Bell,
-  Truck
+  Truck,
+  Tv
 } from 'lucide-react';
 import AdminChangePasswordModal from '@/components/admin/AdminChangePasswordModal';
 
@@ -28,10 +30,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const router = useRouter();
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const authCheckedRef = useRef(false);
 
   useEffect(() => {
-    if (pathname === '/admin/login') return;
-    fetch('/api/auth/me', { cache: 'no-store' })
+    if (pathname === '/admin/login' || authCheckedRef.current) return;
+    authCheckedRef.current = true;
+    fetch('/api/auth/me')
       .then((r) => r.json())
       .then((data) => {
         const role = data?.user?.role;
@@ -41,6 +45,43 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       })
       .catch(() => null);
   }, [pathname, router]);
+
+  useEffect(() => {
+    if (pathname === '/admin/login') return;
+    const routesToPrefetch = [
+      '/admin',
+      '/admin/hospitals',
+      '/admin/doctors',
+      '/admin/blood',
+      '/admin/ambulances',
+      '/admin/appointments',
+      '/admin/patients',
+      '/admin/users',
+      '/admin/locations',
+      '/admin/tv-ads',
+      '/admin/notifications',
+    ];
+    const timer = setTimeout(() => {
+      routesToPrefetch.forEach((r) => router.prefetch(r));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [pathname, router]);
+
+  const handleNavHover = (href: string) => {
+    router.prefetch(href);
+    const apiMap: Record<string, string[]> = {
+      '/admin': ['/api/admin/hospitals', '/api/admin/doctors', '/api/admin/appointments'],
+      '/admin/hospitals': ['/api/admin/hospitals'],
+      '/admin/doctors': ['/api/admin/doctors', '/api/admin/hospitals'],
+      '/admin/appointments': ['/api/admin/appointments', '/api/admin/hospitals'],
+      '/admin/patients': ['/api/admin/appointments'],
+      '/admin/locations': ['/api/admin/locations'],
+      '/admin/tv-ads': ['/api/admin/tv-ads', '/api/admin/hospitals'],
+      '/admin/users': ['/api/admin/users'],
+      '/admin/notifications': ['/api/admin/notifications'],
+    };
+    (apiMap[href] || []).forEach((apiUrl) => prefetchAdminApi(apiUrl));
+  };
 
   // If on login page, render full width without sidebar
   if (pathname === '/admin/login') {
@@ -75,6 +116,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     {
       groupTitle: 'SYSTEM & AUDIT',
       items: [
+        { name: 'TV Display Ads', href: '/admin/tv-ads', icon: Tv },
         { name: 'Notifications', href: '/admin/notifications', icon: Bell },
         { name: 'Emergency Helplines', href: '/admin/emergency', icon: ShieldAlert },
         { name: 'Locations', href: '/admin/locations', icon: MapPin },
@@ -89,28 +131,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
 
   return (
-    <div className="min-h-screen bg-slate-100/90 flex flex-col md:flex-row">
+    <div className="min-h-screen md:h-screen md:overflow-hidden bg-slate-100/90 flex flex-col md:flex-row">
       {/* Executive Sidebar — Nuvica Navy & Sky Blue Branding Theme */}
-      <aside className="w-full md:w-64 bg-nuvicaNavy-950 text-white shrink-0 p-5 space-y-6 flex flex-col justify-between border-r border-nuvicaNavy-900 shadow-xl">
+      <aside className="w-full md:w-64 md:h-screen md:overflow-y-auto bg-nuvicaNavy-950 text-white shrink-0 p-5 space-y-6 flex flex-col justify-between border-r border-nuvicaNavy-900 shadow-xl">
         <div className="space-y-6">
-          {/* Admin Header matching Logo Colors */}
-          <div className="bg-nuvicaNavy-900/90 p-3.5 rounded-2xl border border-sky-500/30 space-y-2 shadow-inner">
-            <div className="flex items-center gap-2.5 font-black text-sm text-white">
-              <img
-                src="/logo.png"
-                alt="CD Doctors Logo"
-                width="34"
-                height="34"
-                style={{ width: '34px', height: '34px' }}
-                className="w-8.5 h-8.5 rounded-full object-cover shadow-sm shrink-0 border border-sky-400/40 p-0.5 bg-white"
-              />
-              <span className="tracking-tight text-white font-extrabold">CD Doctors Admin</span>
-            </div>
-            <div className="flex items-center gap-1.5 pt-0.5">
-              <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
-              <span className="text-[10px] font-extrabold uppercase text-sky-300 tracking-wider">
-                Chuadanga Control Panel
-              </span>
+          {/* Clean Minimal Admin Brand Header */}
+          <div className="flex items-center gap-3 px-2 pb-4 border-b border-white/10">
+            <img
+              src="/logo.png"
+              alt="CD Doctors Logo"
+              width="36"
+              height="36"
+              className="w-9 h-9 rounded-xl object-cover shrink-0 bg-white p-0.5"
+            />
+            <div className="min-w-0">
+              <div className="text-sm font-black text-white tracking-tight leading-tight truncate">
+                CD Doctors
+              </div>
+              <div className="text-[11px] font-semibold text-sky-300/90 tracking-wide mt-0.5 truncate">
+                Control Panel
+              </div>
             </div>
           </div>
 
@@ -129,6 +169,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       <Link
                         key={item.name}
                         href={item.href}
+                        prefetch={true}
+                        onMouseEnter={() => handleNavHover(item.href)}
                         className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
                           isActive
                             ? 'bg-sky-600 text-white border-l-4 border-sky-300 shadow-md shadow-sky-600/30'
@@ -175,7 +217,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       {/* Main Admin Content Container */}
-      <main className="flex-1 p-6 sm:p-8 overflow-y-auto bg-slate-100/80">
+      <main className="flex-1 md:h-screen md:overflow-y-auto p-6 sm:p-8 bg-slate-100/80">
         <div className="max-w-7xl mx-auto">
           {children}
         </div>

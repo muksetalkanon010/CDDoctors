@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { Calendar, Search, Filter, CheckCircle2, XCircle, Clock, User, PhoneCall } from 'lucide-react';
+import AdminDropdown from '@/components/admin/AdminDropdown';
+import { getAdminCache, setAdminCache } from '@/lib/adminCache';
 
 export default function AdminAppointmentsPage() {
   const [appointments, setAppointments] = useState<any[]>([]);
@@ -15,7 +17,15 @@ export default function AdminAppointmentsPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const fetchData = async () => {
-    setLoading(true);
+    const cachedApts = getAdminCache('/api/admin/appointments');
+    const cachedHosps = getAdminCache('/api/admin/hospitals');
+    if (cachedApts?.appointments && cachedHosps?.hospitals) {
+      setAppointments(cachedApts.appointments);
+      setHospitals(cachedHosps.hospitals);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const [aptRes, hospRes] = await Promise.all([
         fetch('/api/admin/appointments'),
@@ -24,8 +34,14 @@ export default function AdminAppointmentsPage() {
       const aptData = await aptRes.json();
       const hospData = await hospRes.json();
 
-      if (aptData.appointments) setAppointments(aptData.appointments);
-      if (hospData.hospitals) setHospitals(hospData.hospitals);
+      if (aptData.appointments) {
+        setAppointments(aptData.appointments);
+        setAdminCache('/api/admin/appointments', aptData);
+      }
+      if (hospData.hospitals) {
+        setHospitals(hospData.hospitals);
+        setAdminCache('/api/admin/hospitals', hospData);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -90,34 +106,29 @@ export default function AdminAppointmentsPage() {
         </div>
 
         {/* Hospital Filter */}
-        <div>
-          <select
-            value={hospitalFilter}
-            onChange={(e) => setHospitalFilter(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs font-bold text-nuvicaNavy-900 focus:outline-none"
-          >
-            <option value="ALL">All Hospitals</option>
-            {hospitals.map((h) => (
-              <option key={h.id} value={h.id}>{h.name}</option>
-            ))}
-          </select>
-        </div>
+        <AdminDropdown
+          value={hospitalFilter}
+          onChange={(val) => setHospitalFilter(val)}
+          searchable
+          options={[
+            { value: 'ALL', label: 'All Hospitals' },
+            ...hospitals.map((h) => ({ value: h.id, label: h.name })),
+          ]}
+        />
 
         {/* Status Filter */}
-        <div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2.5 text-xs font-bold text-nuvicaNavy-900 focus:outline-none"
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="PENDING">PENDING</option>
-            <option value="CONFIRMED">CONFIRMED</option>
-            <option value="COMPLETED">COMPLETED</option>
-            <option value="CANCELLED">CANCELLED</option>
-            <option value="NO_SHOW">NO_SHOW</option>
-          </select>
-        </div>
+        <AdminDropdown
+          value={statusFilter}
+          onChange={(val) => setStatusFilter(val)}
+          options={[
+            { value: 'ALL', label: 'All Statuses' },
+            { value: 'PENDING', label: 'PENDING' },
+            { value: 'CONFIRMED', label: 'CONFIRMED' },
+            { value: 'COMPLETED', label: 'COMPLETED' },
+            { value: 'CANCELLED', label: 'CANCELLED' },
+            { value: 'NO_SHOW', label: 'NO_SHOW' },
+          ]}
+        />
 
         {/* Date Filter */}
         <div>

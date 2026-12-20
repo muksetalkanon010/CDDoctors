@@ -1,15 +1,12 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { cookies } from 'next/headers';
+import { getDoctorSessionId } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    const cookieStore = cookies();
-    const { searchParams } = new URL(request.url);
-    const queryDoctorId = searchParams.get('doctorId');
-    const doctorId = queryDoctorId || cookieStore.get('cddoctor_session')?.value;
+    const doctorId = getDoctorSessionId();
 
     if (!doctorId) {
       return NextResponse.json(

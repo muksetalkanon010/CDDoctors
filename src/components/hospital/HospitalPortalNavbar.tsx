@@ -29,7 +29,9 @@ import {
   ChevronRight,
   LogOut,
   Home,
-  LogIn
+  LogIn,
+  ClipboardList,
+  FlaskConical
 } from 'lucide-react';
 import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
 import { getDistrictWithDivision, ALL_BD_DISTRICTS } from '@/components/CustomLocationSelector';
@@ -158,19 +160,19 @@ export default function HospitalPortalNavbar({
     return hospital?.id ? `${path}?hospitalId=${hospital.id}` : path;
   };
 
-  // 1. Signature 8 Category Icons (Illustrated Icons Grid)
+  // 1. Simplified Signature 8 Category Icons
   const categoryMenuItems = [
     {
       id: 'overview',
       name: 'Overview',
-      iconSrc: '/images/hospital-icon.png',
+      icon: LayoutDashboard,
       href: getHref('/hospital/dashboard'),
       active: pathname === '/hospital/dashboard',
     },
     {
       id: 'doctors',
       name: 'Doctors',
-      iconSrc: '/images/doctor-icon.png',
+      icon: Stethoscope,
       href: getHref('/hospital/dashboard/doctors'),
       active: pathname.startsWith('/hospital/dashboard/doctors'),
       badge: pendingRequestsCount > 0 ? pendingRequestsCount : null,
@@ -178,36 +180,35 @@ export default function HospitalPortalNavbar({
     {
       id: 'reception',
       name: 'OPD Desk',
-      iconSrc: '/images/locker-icon.png',
+      icon: ClipboardList,
       href: getHref('/hospital/reception'),
       active: pathname.startsWith('/hospital/reception'),
     },
     {
       id: 'staff',
       name: 'Staff',
-      iconSrc: '/images/health-tips-icon.png',
+      icon: Users,
       href: getHref('/hospital/dashboard/staff'),
       active: pathname.startsWith('/hospital/dashboard/staff'),
     },
     {
       id: 'tests',
       name: 'Lab Tests',
-      iconSrc: '/images/medicine-icon.png',
+      icon: FlaskConical,
       href: getHref('/hospital/dashboard/tests'),
       active: pathname.startsWith('/hospital/dashboard/tests'),
     },
     {
       id: 'tv',
       name: 'TV Display',
-      iconSrc: '/images/scanner-icon.png',
-      href: getHref('/hospital/tv-display'),
-      active: false,
-      external: true,
+      icon: Tv,
+      href: getHref('/hospital/dashboard/tv-screens'),
+      active: pathname.startsWith('/hospital/dashboard/tv-screens'),
     },
     {
       id: 'public',
       name: 'Public View',
-      iconSrc: '/images/serial-icon.png',
+      icon: Globe,
       href: hospital?.slug ? `/hospitals/${hospital.slug}` : '/hospitals',
       active: false,
       external: true,
@@ -215,7 +216,7 @@ export default function HospitalPortalNavbar({
     {
       id: 'settings',
       name: 'Settings',
-      iconSrc: '/images/ambulance-icon.png',
+      icon: Settings,
       href: getHref('/hospital/dashboard/settings'),
       active: pathname.startsWith('/hospital/dashboard/settings'),
     },
@@ -338,8 +339,8 @@ export default function HospitalPortalNavbar({
         </div>
 
         {/* Layer 4: Signature Seamless Upward White Bottom Curve */}
-        <div className="absolute -bottom-0.5 left-0 right-0 h-4 xs:h-5 bg-[#73B0EB] pointer-events-none z-20">
-          <div className="w-full h-full bg-white rounded-t-[14px] xs:rounded-t-[16px] sm:rounded-t-[18px] shadow-[0_-3px_10px_rgba(4,20,50,0.06)]" />
+        <div className="absolute bottom-0 left-0 right-0 h-4 xs:h-5 bg-transparent pointer-events-none z-20">
+          <div className="w-full h-full bg-white rounded-t-[14px] xs:rounded-t-[16px] sm:rounded-t-[18px]" />
         </div>
       </header>
 
@@ -350,6 +351,7 @@ export default function HospitalPortalNavbar({
           <div className="grid grid-cols-4 md:grid-cols-8 gap-y-3 gap-x-2 sm:gap-3 justify-items-center">
             {categoryMenuItems.map((item) => {
               const isSelected = item.active;
+              const Icon = item.icon;
 
               return (
                 <Link
@@ -358,18 +360,17 @@ export default function HospitalPortalNavbar({
                   target={item.external ? '_blank' : undefined}
                   className="flex flex-col items-center group cursor-pointer active:scale-95 transition-transform w-full"
                 >
-                  {/* Clean 3D Illustrated Icon Container */}
-                  <div className="relative w-12 h-12 xs:w-13.5 xs:h-13.5 sm:w-15 sm:h-15 flex items-center justify-center group-hover:-translate-y-1 transition-transform duration-200 ease-out">
-                    {isSelected && (
-                      <span className="absolute inset-0 rounded-2xl bg-sky-100/80 -z-10 animate-pulse border border-sky-300 shadow-xs" />
-                    )}
-
-                    <img
-                      src={item.iconSrc}
-                      alt={item.name}
-                      className={`w-11 h-11 xs:w-12 sm:w-13.5 sm:h-13.5 object-contain select-none transition-transform duration-200 ${
-                        isSelected ? 'scale-105' : 'group-hover:scale-105'
-                      }`}
+                  {/* Clean Simplified Icon Tile */}
+                  <div
+                    className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center transition-all duration-200 ease-out group-hover:-translate-y-0.5 ${
+                      isSelected
+                        ? 'bg-sky-600 text-white shadow-sm shadow-sky-600/25'
+                        : 'bg-sky-50/80 text-sky-700 border border-sky-100/80 group-hover:bg-sky-100/80 group-hover:border-sky-200'
+                    }`}
+                  >
+                    <Icon
+                      className="w-5 h-5 sm:w-[22px] sm:h-[22px] transition-transform duration-200 group-hover:scale-105"
+                      strokeWidth={1.9}
                     />
 
                     {/* Pending Request / Notification Badge */}
@@ -538,10 +539,9 @@ export default function HospitalPortalNavbar({
                   },
                   {
                     name: 'TV Display',
-                    href: getHref('/hospital/tv-display'),
+                    href: getHref('/hospital/dashboard/tv-screens'),
                     icon: Tv,
-                    active: false,
-                    external: true,
+                    active: pathname.startsWith('/hospital/dashboard/tv-screens'),
                   },
                   {
                     name: 'Public Profile',

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import crypto from 'crypto';
+import { signDoctorToken, DOCTOR_COOKIE_NAME } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -114,9 +115,11 @@ export async function POST(request: Request) {
       },
     });
 
-    // Set auth cookie
-    response.cookies.set('cddoctor_session', newDoctor.id, {
+    // Set signed JWT auth cookie
+    response.cookies.set(DOCTOR_COOKIE_NAME, signDoctorToken(newDoctor.id), {
       httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 24 * 30, // 30 days
     });

@@ -58,30 +58,17 @@ export async function POST(request: Request) {
 
     const passwordHash = await hashPassword(password);
 
-    let newUser: any = null;
-    try {
-      newUser = await db.user.create({
-        data: {
-          name,
-          email: systemEmail,
-          phone: normalizedPhone,
-          phoneVerified: true,
-          passwordHash,
-          role: 'PATIENT',
-          district: userDistrict,
-        },
-      });
-    } catch (e) {
-      // Fallback in-memory user for serverless without persistent DB
-      newUser = {
-        id: `user-${Date.now()}`,
+    const newUser = await db.user.create({
+      data: {
         name,
         email: systemEmail,
         phone: normalizedPhone,
+        phoneVerified: true,
+        passwordHash,
         role: 'PATIENT',
         district: userDistrict,
-      };
-    }
+      },
+    });
 
     const sessionData = {
       userId: newUser.id,

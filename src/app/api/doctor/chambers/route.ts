@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { cookies } from 'next/headers';
+import { getDoctorSessionId } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 // GET all schedules/chambers for the current doctor
 export async function GET(request: Request) {
   try {
-    const cookieStore = cookies();
-    const doctorId = cookieStore.get('cddoctor_session')?.value;
+    const doctorId = getDoctorSessionId();
 
     if (!doctorId) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -40,8 +39,7 @@ export async function GET(request: Request) {
 // POST: Add or update chamber schedules (supports single day, multi-day, or multi-shift schedules)
 export async function POST(request: Request) {
   try {
-    const cookieStore = cookies();
-    const doctorId = cookieStore.get('cddoctor_session')?.value;
+    const doctorId = getDoctorSessionId();
 
     if (!doctorId) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -172,8 +170,7 @@ export async function POST(request: Request) {
 // DELETE: Remove a specific schedule or all schedules under a chamber
 export async function DELETE(request: Request) {
   try {
-    const cookieStore = cookies();
-    const doctorId = cookieStore.get('cddoctor_session')?.value;
+    const doctorId = getDoctorSessionId();
 
     if (!doctorId) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

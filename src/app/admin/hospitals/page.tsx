@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import AdminDropdown from '@/components/admin/AdminDropdown';
+import { getAdminCache, setAdminCache } from '@/lib/adminCache';
+import { ALL_BD_DISTRICTS } from '@/components/CustomLocationSelector';
 import { 
   Building2, 
   Plus, 
@@ -38,6 +41,7 @@ export default function AdminHospitalsPage() {
   const [hospitals, setHospitals] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [locationFilter, setLocationFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
@@ -45,6 +49,9 @@ export default function AdminHospitalsPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingHospital, setEditingHospital] = useState<any>(null);
   const [deletingHospital, setDeletingHospital] = useState<any>(null);
+  const [statusToggleTarget, setStatusToggleTarget] = useState<{ hospital: any; nextStatus: 'ACTIVE' | 'INACTIVE' } | null>(null);
+  const [statusPopupOpen, setStatusPopupOpen] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -77,13 +84,20 @@ export default function AdminHospitalsPage() {
     }
   };
 
-  const fetchHospitals = async () => {
-    setLoading(true);
+  const fetchHospitals = async (silent = false) => {
+    const cached = getAdminCache('/api/admin/hospitals');
+    if (cached?.hospitals) {
+      setHospitals(cached.hospitals);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
       const res = await fetch('/api/admin/hospitals');
       const data = await res.json();
       if (data.hospitals) {
         setHospitals(data.hospitals);
+        setAdminCache('/api/admin/hospitals', data);
       }
     } catch (err) {
       console.error(err);
@@ -93,7 +107,7 @@ export default function AdminHospitalsPage() {
   };
 
   useEffect(() => {
-    fetchHospitals();
+    fetchHospitals(true);
   }, []);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -199,14 +213,62 @@ export default function AdminHospitalsPage() {
     setIsAddModalOpen(true);
   };
 
+  const openStatusPopup = (hospital: any) => {
+    setStatusToggleTarget({
+      hospital,
+      nextStatus: hospital.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
+    });
+    requestAnimationFrame(() => setStatusPopupOpen(true));
+  };
+
+  const closeStatusPopup = () => {
+    setStatusPopupOpen(false);
+    setTimeout(() => {
+      setStatusToggleTarget(null);
+    }, 240);
+  };
+
+  const handleConfirmStatusToggle = async () => {
+    if (!statusToggleTarget) return;
+    const { hospital, nextStatus } = statusToggleTarget;
+    setUpdatingStatus(true);
+    try {
+      const res = await fetch(`/api/admin/hospitals/${hospital.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        const updatedList = hospitals.map((item) =>
+          item.id === hospital.id ? { ...item, status: nextStatus } : item
+        );
+        setHospitals(updatedList);
+        setAdminCache('/api/admin/hospitals', { hospitals: updatedList });
+      }
+    } catch (err) {
+      console.error('Failed to toggle hospital status:', err);
+    } finally {
+      setUpdatingStatus(false);
+      closeStatusPopup();
+    }
+  };
+
   const filteredHospitals = hospitals.filter((h) => {
     const matchesSearch = h.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           h.address.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           h.hospitalType.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    if (statusFilter === 'ALL') return matchesSearch;
-    if (statusFilter === 'FEATURED') return matchesSearch && h.isFeatured;
-    return matchesSearch && h.status === statusFilter;
+
+    const matchesLocation =
+      locationFilter === 'ALL' ||
+      h.district?.nameBn?.trim() === locationFilter ||
+      h.district?.nameEn?.trim().toLowerCase() === locationFilter.toLowerCase() ||
+      (h.address || '').toLowerCase().includes(locationFilter.toLowerCase());
+
+    if (!matchesSearch || !matchesLocation) return false;
+    if (statusFilter === 'ALL') return true;
+    if (statusFilter === 'FEATURED') return h.isFeatured;
+    return h.status === statusFilter;
   });
 
   const defaultLogo = 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=200&auto=format&fit=crop&q=80';
@@ -226,155 +288,124 @@ export default function AdminHospitalsPage() {
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-black text-nuvicaNavy-900 tracking-tight leading-tight">
-                Hospitals Directory Control Center
+              <h1 className="text-xl sm:text-2xl font-black text-nuvicaNavy-950 tracking-tight leading-tight">
+                Hospitals
               </h1>
-              <p className="text-[11px] text-slate-400 font-semibold">
-                Chuadanga District Platform • Hospitals & Clinics Management
+              <p className="text-xs text-slate-400 font-medium">
+                {hospitals.length} registered hospitals nationwide
               </p>
             </div>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 font-medium max-w-xl">
-            Manage hospital profiles, update cover banners & logos, configure emergency hotlines & facilities for Chuadanga.
-          </p>
         </div>
 
         <Link
           href="/admin/hospitals/new"
-          className="bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs px-5 py-3 rounded-2xl shadow-md transition-all flex items-center gap-2 shrink-0 hover:scale-[1.02] active:scale-95"
+          className="bg-sky-600 hover:bg-sky-700 active:scale-[0.97] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all inline-flex items-center gap-1.5 shrink-0"
         >
-          <PlusCircle className="w-4 h-4" /> Add New Hospital
+          <PlusCircle className="w-4 h-4" /> Add Hospital
         </Link>
       </div>
 
-      {/* Metric Summary Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs space-y-2">
+      {/* Compact Metric Summary */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Total Hospitals</span>
-            <div className="p-2 rounded-xl bg-sky-100 text-sky-700">
-              <Building2 className="w-4 h-4" />
-            </div>
+            <span className="text-xs font-semibold text-slate-500">Total Hospitals</span>
+            <Building2 className="w-4 h-4 text-sky-600" />
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-nuvicaNavy-900">{hospitals.length}</span>
-            <span className="text-xs text-slate-400 font-semibold">Registered in Chuadanga</span>
-          </div>
+          <div className="text-2xl font-black text-nuvicaNavy-950">{hospitals.length}</div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs space-y-2">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Active Hospitals</span>
-            <div className="p-2 rounded-xl bg-sky-100 text-sky-700">
-              <Activity className="w-4 h-4" />
-            </div>
+            <span className="text-xs font-semibold text-slate-500">Active</span>
+            <Activity className="w-4 h-4 text-sky-600" />
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-sky-700">{totalActive}</span>
-            <span className="text-xs text-sky-600 font-bold">Operational & Active</span>
-          </div>
+          <div className="text-2xl font-black text-sky-700">{totalActive}</div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs space-y-2">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Featured Hero Institutes</span>
-            <div className="p-2 rounded-xl bg-amber-100 text-amber-700">
-              <Star className="w-4 h-4" />
-            </div>
+            <span className="text-xs font-semibold text-slate-500">Featured</span>
+            <Star className="w-4 h-4 text-sky-600" />
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-amber-700">{totalFeatured}</span>
-            <span className="text-xs text-slate-400 font-semibold">Shown in Hero Slider</span>
-          </div>
+          <div className="text-2xl font-black text-nuvicaNavy-950">{totalFeatured}</div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs space-y-2">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Specialist Doctors</span>
-            <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700">
-              <Stethoscope className="w-4 h-4" />
-            </div>
+            <span className="text-xs font-semibold text-slate-500">Doctors</span>
+            <Stethoscope className="w-4 h-4 text-sky-600" />
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-nuvicaNavy-900">{totalDoctors}</span>
-            <span className="text-xs text-slate-400 font-semibold">Assigned Profiles</span>
-          </div>
+          <div className="text-2xl font-black text-nuvicaNavy-950">{totalDoctors}</div>
         </div>
       </div>
 
-      {/* Toolbar: Search, Filters, View Mode Toggle */}
-      <div className="bg-white border border-slate-200/90 rounded-3xl p-4 sm:p-5 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-        {/* Search Bar */}
-        <div className="w-full md:w-80 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 focus-within:border-sky-600 focus-within:bg-white transition-all">
-          <Search className="w-4 h-4 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by hospital name or area..."
-            className="w-full bg-transparent text-xs font-bold text-nuvicaNavy-900 focus:outline-none"
+      {/* Toolbar */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-3.5 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search hospital name or address..."
+              className="w-full bg-slate-50 border border-slate-200/80 rounded-xl pl-9 pr-3.5 py-2.5 text-xs font-medium text-nuvicaNavy-950 focus:bg-white focus:border-sky-500 focus:outline-none transition-colors"
+            />
+          </div>
+
+          <AdminDropdown
+            className="sm:w-52 shrink-0"
+            value={locationFilter}
+            onChange={(val) => setLocationFilter(val)}
+            searchable
+            options={[
+              { value: 'ALL', label: 'All Locations (64)' },
+              ...ALL_BD_DISTRICTS.map((d) => ({ value: d, label: d })),
+            ]}
           />
         </div>
 
-        {/* Status Filter Tabs & View Toggle */}
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-          <div className="flex rounded-2xl bg-slate-100 p-1 font-bold text-xs">
-            <button
-              onClick={() => setStatusFilter('ALL')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all ${
-                statusFilter === 'ALL'
-                  ? 'bg-white text-nuvicaNavy-900 shadow-2xs font-extrabold'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              All ({hospitals.length})
-            </button>
-            <button
-              onClick={() => setStatusFilter('ACTIVE')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all ${
-                statusFilter === 'ACTIVE'
-                  ? 'bg-white text-sky-700 shadow-2xs font-extrabold'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              Active ({totalActive})
-            </button>
-            <button
-              onClick={() => setStatusFilter('FEATURED')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all ${
-                statusFilter === 'FEATURED'
-                  ? 'bg-white text-amber-700 shadow-2xs font-extrabold'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              Featured ({totalFeatured})
-            </button>
-            <button
-              onClick={() => setStatusFilter('INACTIVE')}
-              className={`px-3.5 py-1.5 rounded-xl transition-all ${
-                statusFilter === 'INACTIVE'
-                  ? 'bg-white text-slate-700 shadow-2xs font-extrabold'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              Inactive
-            </button>
+        <div className="flex flex-wrap items-center gap-2 justify-between md:justify-end">
+          <div className="flex rounded-xl bg-slate-100 p-1 font-semibold text-xs">
+            {[
+              { key: 'ALL', label: `All (${hospitals.length})` },
+              { key: 'ACTIVE', label: `Active (${totalActive})` },
+              { key: 'FEATURED', label: `Featured (${totalFeatured})` },
+              { key: 'INACTIVE', label: 'Inactive' },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  statusFilter === tab.key
+                    ? 'bg-white text-nuvicaNavy-950 shadow-2xs font-bold'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <div className="flex items-center gap-1 rounded-2xl bg-slate-100 p-1">
+          <div className="flex items-center gap-0.5 rounded-xl bg-slate-100 p-1">
             <button
+              type="button"
               onClick={() => setViewMode('table')}
-              className={`p-2 rounded-xl transition-all ${
-                viewMode === 'table' ? 'bg-white text-nuvicaNavy-900 shadow-2xs' : 'text-slate-400'
+              className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                viewMode === 'table' ? 'bg-white text-nuvicaNavy-950 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
               }`}
               title="Table View"
             >
               <List className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('grid')}
-              className={`p-2 rounded-xl transition-all ${
-                viewMode === 'grid' ? 'bg-white text-nuvicaNavy-900 shadow-2xs' : 'text-slate-400'
+              className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                viewMode === 'grid' ? 'bg-white text-nuvicaNavy-950 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
               }`}
               title="Card Grid View"
             >
@@ -386,51 +417,48 @@ export default function AdminHospitalsPage() {
 
       {/* Main Content: Table or Cards */}
       {loading ? (
-        <div className="bg-white rounded-3xl p-12 text-center text-slate-400 text-xs font-bold border border-slate-200">
-          Loading Hospitals Data...
+        <div className="bg-white rounded-2xl p-12 text-center text-slate-400 text-xs font-medium border border-slate-200/80">
+          Loading hospitals...
         </div>
       ) : filteredHospitals.length === 0 ? (
-        <div className="bg-white rounded-3xl p-12 text-center space-y-3 border border-slate-200 shadow-2xs">
-          <Building2 className="w-10 h-10 text-slate-300 mx-auto" />
+        <div className="bg-white rounded-2xl p-12 text-center space-y-2 border border-slate-200/80">
+          <Building2 className="w-8 h-8 text-slate-300 mx-auto" />
           <p className="text-sm font-bold text-slate-700">No hospitals found</p>
-          <p className="text-xs text-slate-400">No hospital records matched your search or status filter.</p>
+          <p className="text-xs text-slate-400">No hospitals match your current search or filter.</p>
         </div>
       ) : viewMode === 'table' ? (
-        /* Structured Executive Table View */
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200/80 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                  <th className="py-4 px-6 whitespace-nowrap">Hospital & Branding</th>
-                  <th className="py-4 px-4 whitespace-nowrap">Location Address</th>
-                  <th className="py-4 px-4 whitespace-nowrap">Telephone & Hotline</th>
-                  <th className="py-4 px-4 text-center whitespace-nowrap">Doctors & Facilities</th>
-                  <th className="py-4 px-4 text-center whitespace-nowrap">Status</th>
-                  <th className="py-4 px-6 text-right whitespace-nowrap">Management Actions</th>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <th className="py-3.5 px-5 whitespace-nowrap">Hospital</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Location</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Phone</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Doctors</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Status</th>
+                  <th className="py-3.5 px-5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-medium">
+              <tbody className="divide-y divide-slate-100">
                 {filteredHospitals.map((h) => (
-                  <tr key={h.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-4 px-6">
-                      <div className="flex items-center gap-3.5">
+                  <tr key={h.id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="py-3.5 px-5">
+                      <div className="flex items-center gap-3">
                         <img
                           src={h.logoUrl || defaultLogo}
                           alt={h.name}
-                          className="w-12 h-12 rounded-2xl object-cover border border-slate-200/90 shrink-0 bg-white shadow-2xs"
+                          className="w-10 h-10 rounded-xl object-cover border border-slate-200/80 shrink-0 bg-white"
                         />
-                        <div className="space-y-1">
-                          <div className="font-extrabold text-nuvicaNavy-900 text-xs sm:text-sm leading-tight">
+                        <div className="min-w-0">
+                          <div className="font-bold text-nuvicaNavy-950 text-xs sm:text-[13px] leading-snug truncate max-w-[260px]">
                             {h.name}
                           </div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[10px] font-black uppercase text-sky-700 bg-sky-50 border border-sky-100 px-2.5 py-0.5 rounded-md inline-block">
-                              {h.hospitalType}
-                            </span>
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium mt-0.5">
+                            <span>{h.hospitalType}</span>
                             {h.isFeatured && (
-                              <span className="text-[9px] font-black uppercase bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full inline-block">
-                                ★ Featured Hero
+                              <span title="Featured Hospital" className="inline-flex items-center">
+                                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 drop-shadow-[0_1px_2px_rgba(245,158,11,0.35)]" />
                               </span>
                             )}
                           </div>
@@ -438,64 +466,63 @@ export default function AdminHospitalsPage() {
                       </div>
                     </td>
 
-                    <td className="py-4 px-4 text-slate-600">
-                      <div className="flex items-center gap-1.5 max-w-xs">
-                        <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                        <span className="truncate text-xs font-semibold text-slate-700">{h.address}</span>
-                      </div>
-                    </td>
-
-                    <td className="py-4 px-4 text-slate-600 whitespace-nowrap min-w-[170px]">
-                      <div className="space-y-1">
-                        <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5 whitespace-nowrap">
-                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="whitespace-nowrap">{h.phone || 'N/A'}</span>
-                        </div>
-                        {h.emergencyPhone && (
-                          <div className="inline-flex items-center gap-1 text-[10px] font-extrabold text-rose-700 bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-full whitespace-nowrap shadow-2xs">
-                            <PhoneCall className="w-3 h-3 text-rose-600 shrink-0" />
-                            <span className="whitespace-nowrap">24/7 Hotline: {h.emergencyPhone}</span>
-                          </div>
-                        )}
-                      </div>
-                    </td>
-
-                    <td className="py-4 px-4 text-center">
-                      <div className="inline-flex flex-col sm:flex-row items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-slate-700">
-                          <Stethoscope className="w-3 h-3 text-sky-600" />
-                          {h._count?.doctors || 0} Doctors
-                        </span>
-                        <span className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-slate-700">
-                          <Building2 className="w-3 h-3 text-sky-600" />
-                          {h.facilities?.length || 0} Facilities
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="py-4 px-4 text-center">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                          h.status === 'ACTIVE'
-                            ? 'bg-sky-50 text-sky-700 border border-sky-200'
-                            : 'bg-slate-100 text-slate-600 border border-slate-200'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            h.status === 'ACTIVE' ? 'bg-sky-500 animate-pulse' : 'bg-slate-400'
-                          }`}
-                        ></span>
-                        {h.status}
+                    <td className="py-3.5 px-4 text-slate-600">
+                      <span className="block truncate max-w-[210px] text-xs font-medium text-slate-600">
+                        {h.address}
                       </span>
                     </td>
 
-                    <td className="py-4 px-6 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      {h.phone ? (
+                        <a
+                          href={`tel:${h.phone.replace(/[^+\d]/g, '')}`}
+                          className="font-semibold text-slate-800 hover:text-sky-600 transition-colors text-xs inline-flex items-center gap-1"
+                          title={`Call ${h.phone}`}
+                        >
+                          {h.phone}
+                        </a>
+                      ) : (
+                        <span className="font-semibold text-slate-400 text-xs">N/A</span>
+                      )}
+                      {h.emergencyPhone && h.emergencyPhone !== h.phone && (
+                        <div className="mt-0.5">
+                          <a
+                            href={`tel:${h.emergencyPhone.replace(/[^+\d]/g, '')}`}
+                            className="text-[11px] text-slate-400 hover:text-sky-600 transition-colors font-medium"
+                            title={`Call Hotline ${h.emergencyPhone}`}
+                          >
+                            Hotline: {h.emergencyPhone}
+                          </a>
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="py-3.5 px-4 text-center">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-bold text-slate-700">
+                        {h._count?.doctors || 0}
+                      </span>
+                    </td>
+
+                    <td className="py-3.5 px-4 text-center">
+                      <button
+                        type="button"
+                        onClick={() => openStatusPopup(h)}
+                        title={h.status === 'ACTIVE' ? 'Click to set Inactive' : 'Click to set Active'}
+                        className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer active:scale-95 ${
+                          h.status === 'ACTIVE'
+                            ? 'bg-sky-50 hover:bg-sky-100 text-sky-700'
+                            : 'bg-slate-100 hover:bg-slate-200 text-slate-500'
+                        }`}
+                      >
+                        {h.status}
+                      </button>
+                    </td>
+
+                    <td className="py-3.5 px-5 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
                         <Link
                           href={`/admin/hospitals/${h.id}/edit`}
-                          className="bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs transition-all flex items-center gap-1.5 shrink-0"
-                          title="Edit Hospital Profile"
+                          className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1 shrink-0"
                         >
                           <Edit3 className="w-3.5 h-3.5" /> Edit
                         </Link>
@@ -503,14 +530,15 @@ export default function AdminHospitalsPage() {
                           href={`/hospitals/${h.slug}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-all font-bold"
+                          className="p-1.5 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors"
                           title="View Public Page"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                         <button
+                          type="button"
                           onClick={() => setDeletingHospital(h)}
-                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                           title="Delete Hospital"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -818,20 +846,21 @@ export default function AdminHospitalsPage() {
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Hospital Type *</label>
-                    <select
-                      name="hospitalType"
-                      value={formData.hospitalType}
-                      onChange={handleInputChange}
-                      className="w-full bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 cursor-pointer"
-                    >
-                      <option value="Private Hospital">Private Hospital</option>
-                      <option value="Super Specialty Hospital">Super Specialty Hospital</option>
-                      <option value="Clinic">Clinic</option>
-                      <option value="Diagnostic Center">Diagnostic Center</option>
-                    </select>
-                  </div>
+                  <AdminDropdown
+                    label="Hospital Type *"
+                    value={formData.hospitalType}
+                    onChange={(val) =>
+                      handleInputChange({
+                        target: { name: 'hospitalType', value: val },
+                      } as React.ChangeEvent<HTMLSelectElement>)
+                    }
+                    options={[
+                      { value: 'Private Hospital', label: 'Private Hospital' },
+                      { value: 'Super Specialty Hospital', label: 'Super Specialty Hospital' },
+                      { value: 'Clinic', label: 'Clinic' },
+                      { value: 'Diagnostic Center', label: 'Diagnostic Center' },
+                    ]}
+                  />
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">License / Registration Reg *</label>
@@ -856,19 +885,20 @@ export default function AdminHospitalsPage() {
 
                 {/* Status & Featured Toggles */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Operational Status</label>
-                    <select
-                      name="status"
-                      value={formData.status}
-                      onChange={handleInputChange}
-                      className="w-full bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 cursor-pointer"
-                    >
-                      <option value="ACTIVE">ACTIVE (Publicly Operational)</option>
-                      <option value="INACTIVE">INACTIVE (Hidden from Platform)</option>
-                      <option value="ARCHIVED">ARCHIVED</option>
-                    </select>
-                  </div>
+                  <AdminDropdown
+                    label="Operational Status"
+                    value={formData.status}
+                    onChange={(val) =>
+                      handleInputChange({
+                        target: { name: 'status', value: val },
+                      } as React.ChangeEvent<HTMLSelectElement>)
+                    }
+                    options={[
+                      { value: 'ACTIVE', label: 'ACTIVE (Publicly Operational)' },
+                      { value: 'INACTIVE', label: 'INACTIVE (Hidden from Platform)' },
+                      { value: 'ARCHIVED', label: 'ARCHIVED' },
+                    ]}
+                  />
 
                   {/* Interactive Featured Toggle Card */}
                   <div
@@ -1035,6 +1065,58 @@ export default function AdminHospitalsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Apple-Style Yes/No Status Confirmation Popup */}
+      {statusToggleTarget && (
+        <div
+          onClick={() => {
+            if (!updatingStatus) closeStatusPopup();
+          }}
+          className={`fixed inset-0 z-50 flex items-center justify-center p-4 transition-all duration-[240ms] ease-out ${
+            statusPopupOpen
+              ? 'bg-slate-900/25 backdrop-blur-[4px] opacity-100'
+              : 'bg-slate-900/0 backdrop-blur-none opacity-0'
+          }`}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`bg-white/95 backdrop-blur-xl rounded-[22px] border border-slate-200/70 max-w-[290px] w-full shadow-[0_24px_60px_rgba(15,23,42,0.18)] overflow-hidden text-center transition-all duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
+              statusPopupOpen
+                ? 'opacity-100 scale-100 translate-y-0'
+                : 'opacity-0 scale-[0.94] translate-y-1.5'
+            }`}
+          >
+            <div className="px-5 pt-5 pb-4 space-y-1.5">
+              <h3 className="text-[15px] font-bold text-nuvicaNavy-950 tracking-tight">
+                {statusToggleTarget.nextStatus === 'ACTIVE' ? 'Activate Hospital?' : 'Deactivate Hospital?'}
+              </h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                <span className="font-semibold text-slate-700">{statusToggleTarget.hospital.name}</span> will be set to{' '}
+                <span className="font-bold text-sky-600">{statusToggleTarget.nextStatus}</span>.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 border-t border-slate-200/70 divide-x divide-slate-200/70">
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={closeStatusPopup}
+                className="py-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-50/90 active:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                No
+              </button>
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={handleConfirmStatusToggle}
+                className="py-3 text-[13px] font-bold text-sky-600 hover:bg-sky-50/80 active:bg-sky-100/70 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {updatingStatus ? 'Updating...' : 'Yes'}
+              </button>
+            </div>
           </div>
         </div>
       )}

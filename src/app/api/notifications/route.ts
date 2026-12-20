@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { db } from '@/lib/db';
-import { getSession } from '@/lib/auth';
+import { getSession, getDoctorSessionId } from '@/lib/auth';
 import { normalizePhoneForNotification } from '@/lib/notifications';
 
 export const dynamic = 'force-dynamic';
@@ -24,8 +23,7 @@ async function resolveViewerContext(request: Request): Promise<ViewerContext> {
     portalParam === 'hospital' ? 'hospital' : portalParam === 'doctor' ? 'doctor' : 'patient';
 
   const session = await getSession().catch(() => null);
-  const cookieStore = cookies();
-  const doctorCookieId = cookieStore.get('cddoctor_session')?.value || null;
+  const doctorCookieId = getDoctorSessionId();
 
   let userPhone: string | null = null;
   let userDistrict: string | null = session?.district || null;

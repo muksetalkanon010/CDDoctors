@@ -17,6 +17,7 @@ import {
   ExternalLink,
   X,
 } from 'lucide-react';
+import AdminDropdown from '@/components/admin/AdminDropdown';
 
 interface AdminNotificationItem {
   id: string;
@@ -285,43 +286,29 @@ export default function AdminNotificationsPage() {
 
           {/* Optional Specific Filter */}
           {targetAudience === 'HOSPITALS' && hospitals.length > 0 && (
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Specific Hospital (Optional)
-              </label>
-              <select
-                value={targetHospitalId}
-                onChange={(e) => setTargetHospitalId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500"
-              >
-                <option value="">All Registered Hospitals</option>
-                {hospitals.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <AdminDropdown
+              label="Specific Hospital (Optional)"
+              value={targetHospitalId}
+              onChange={(val) => setTargetHospitalId(val)}
+              searchable
+              options={[
+                { value: '', label: 'All Registered Hospitals' },
+                ...hospitals.map((h) => ({ value: h.id, label: h.name })),
+              ]}
+            />
           )}
 
           {targetAudience === 'DOCTORS' && doctors.length > 0 && (
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Specific Doctor (Optional)
-              </label>
-              <select
-                value={targetDoctorId}
-                onChange={(e) => setTargetDoctorId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500"
-              >
-                <option value="">All Registered Doctors</option>
-                {doctors.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <AdminDropdown
+              label="Specific Doctor (Optional)"
+              value={targetDoctorId}
+              onChange={(val) => setTargetDoctorId(val)}
+              searchable
+              options={[
+                { value: '', label: 'All Registered Doctors' },
+                ...doctors.map((d) => ({ value: d.id, label: d.name })),
+              ]}
+            />
           )}
 
           {targetAudience === 'PATIENTS' && (
@@ -340,35 +327,31 @@ export default function AdminNotificationsPage() {
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500"
-              >
-                <option value="system">System Notice</option>
-                <option value="health">Health Alert</option>
-                <option value="blood">Blood Request</option>
-                <option value="hospital">Hospital Update</option>
-                <option value="doctor">Doctor Update</option>
-              </select>
-            </div>
+            <AdminDropdown
+              label="Category"
+              value={type}
+              onChange={(val) => setType(val)}
+              options={[
+                { value: 'system', label: 'System Notice' },
+                { value: 'health', label: 'Health Alert' },
+                { value: 'blood', label: 'Blood Request' },
+                { value: 'hospital', label: 'Hospital Update' },
+                { value: 'doctor', label: 'Doctor Update' },
+              ]}
+            />
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Auto-Expire After</label>
-              <select
-                value={expiresInDays}
-                onChange={(e) => setExpiresInDays(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 outline-none focus:border-sky-500"
-              >
-                <option value="1">24 Hours</option>
-                <option value="3">3 Days</option>
-                <option value="7">7 Days</option>
-                <option value="30">30 Days</option>
-                <option value="never">Never Expire</option>
-              </select>
-            </div>
+            <AdminDropdown
+              label="Auto-Expire After"
+              value={expiresInDays}
+              onChange={(val) => setExpiresInDays(val)}
+              options={[
+                { value: '1', label: '24 Hours' },
+                { value: '3', label: '3 Days' },
+                { value: '7', label: '7 Days' },
+                { value: '30', label: '30 Days' },
+                { value: 'never', label: 'Never Expire' },
+              ]}
+            />
           </div>
 
           <div>

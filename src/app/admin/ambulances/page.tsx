@@ -17,6 +17,7 @@ import {
   Download,
 } from 'lucide-react';
 import { BANGLADESH_LOCATIONS, getUpazilasForDistrict } from '@/lib/bangladeshLocations';
+import AdminDropdown from '@/components/admin/AdminDropdown';
 
 interface AdminAmbulance {
   id: string;
@@ -493,69 +494,53 @@ export default function AdminAmbulancesPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Type</label>
-                  <select
-                    value={formData.type}
-                    onChange={(e) => setFormData({ ...formData, type: e.target.value as any })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 outline-none focus:border-sky-500"
-                  >
-                    <option value="ICU">ICU</option>
-                    <option value="AC">AC</option>
-                    <option value="FREEZER">FREEZER</option>
-                    <option value="NON_AC">NON-AC</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">District</label>
-                  <select
-                    value={formData.district}
-                    onChange={(e) => {
-                      const nextDist = e.target.value;
-                      const nextUpazilas = getUpazilasForDistrict(nextDist);
-                      setFormData({
-                        ...formData,
-                        district: nextDist,
-                        upazila: nextUpazilas[0] || '',
-                      });
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 cursor-pointer transition-all"
-                  >
-                    {!Object.keys(BANGLADESH_LOCATIONS).includes(formData.district) && formData.district && (
-                      <option value={formData.district}>{formData.district}</option>
-                    )}
-                    {Object.keys(BANGLADESH_LOCATIONS).map((dist) => (
-                      <option key={dist} value={dist}>
-                        {dist}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Upazila / Area</label>
-                  <select
-                    value={formData.upazila}
-                    onChange={(e) => setFormData({ ...formData, upazila: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-bold text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 cursor-pointer transition-all"
-                  >
-                    {(() => {
-                      const upazilas = getUpazilasForDistrict(formData.district);
-                      const hasCurrent = formData.upazila && !upazilas.includes(formData.upazila);
-                      return (
-                        <>
-                          {hasCurrent && (
-                            <option value={formData.upazila}>{formData.upazila}</option>
-                          )}
-                          {upazilas.map((upz) => (
-                            <option key={upz} value={upz}>
-                              {upz}
-                            </option>
-                          ))}
-                        </>
-                      );
-                    })()}
-                  </select>
-                </div>
+                <AdminDropdown
+                  label="Type"
+                  value={formData.type}
+                  onChange={(val) => setFormData({ ...formData, type: val as any })}
+                  options={[
+                    { value: 'ICU', label: 'ICU' },
+                    { value: 'AC', label: 'AC' },
+                    { value: 'FREEZER', label: 'FREEZER' },
+                    { value: 'NON_AC', label: 'NON-AC' },
+                  ]}
+                />
+                <AdminDropdown
+                  label="District"
+                  value={formData.district}
+                  searchable
+                  onChange={(nextDist) => {
+                    const nextUpazilas = getUpazilasForDistrict(nextDist);
+                    setFormData({
+                      ...formData,
+                      district: nextDist,
+                      upazila: nextUpazilas[0] || '',
+                    });
+                  }}
+                  options={[
+                    ...(!Object.keys(BANGLADESH_LOCATIONS).includes(formData.district) && formData.district
+                      ? [{ value: formData.district, label: formData.district }]
+                      : []),
+                    ...Object.keys(BANGLADESH_LOCATIONS).map((dist) => ({
+                      value: dist,
+                      label: dist,
+                    })),
+                  ]}
+                />
+                <AdminDropdown
+                  label="Upazila / Area"
+                  value={formData.upazila}
+                  searchable
+                  onChange={(val) => setFormData({ ...formData, upazila: val })}
+                  options={(() => {
+                    const upazilas = getUpazilasForDistrict(formData.district);
+                    const hasCurrent = formData.upazila && !upazilas.includes(formData.upazila);
+                    return [
+                      ...(hasCurrent ? [{ value: formData.upazila, label: formData.upazila }] : []),
+                      ...upazilas.map((upz) => ({ value: upz, label: upz })),
+                    ];
+                  })()}
+                />
               </div>
 
               <div>

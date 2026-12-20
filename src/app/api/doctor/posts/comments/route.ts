@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getSession } from '@/lib/auth';
-import { cookies } from 'next/headers';
+import { getSession, getDoctorSessionId } from '@/lib/auth';
 import crypto from 'crypto';
 
 // Ensure table exists in SQLite
@@ -121,45 +120,37 @@ export async function POST(request: Request) {
     let userId: string | null = null;
 
     const session = await getSession();
-    const cookieStore = cookies();
-    const doctorSessionCookie = cookieStore.get('cddoctor_session')?.value;
+    const doctorSessionId = getDoctorSessionId();
 
     if (session?.userId) {
       userName = session.name || 'User';
       userId = session.userId || null;
-    } else if (doctorSessionCookie) {
+    } else if (doctorSessionId) {
       try {
-        const decoded = JSON.parse(Buffer.from(doctorSessionCookie, 'base64').toString('utf-8'));
-        if (decoded?.id) {
-          const doc = await db.doctor.findUnique({
-            where: { id: decoded.id },
-            select: { id: true, name: true, photoUrl: true },
-          });
-          if (doc) {
-            userName = doc.name;
-            userAvatar = doc.photoUrl || userAvatar;
-            userId = doc.id;
-          }
+        const doc = await db.doctor.findUnique({
+          where: { id: doctorSessionId },
+          select: { id: true, name: true, photoUrl: true },
+        });
+        if (doc) {
+          userName = doc.name;
+          userAvatar = doc.photoUrl || userAvatar;
+          userId = doc.id;
         }
       } catch (e) {}
     }
 
     const commentId = crypto.randomUUID();
-    const safeContent = content.trim().replace(/'/g, "''");
-    const safeName = userName.replace(/'/g, "''");
-    const parentSql = parentId ? `'${parentId}'` : 'NULL';
-    const userSql = userId ? `'${userId}'` : 'NULL';
-    const avatarSql = userAvatar ? `'${userAvatar}'` : 'NULL';
+    const cleanContent = content.trim();
 
-    await db.$executeRawUnsafe(`
+    await db.$executeRaw`
       INSERT INTO "DoctorPostComment" ("id", "postId", "userId", "userName", "userAvatar", "content", "likesCount", "dislikesCount", "parentId", "createdAt", "updatedAt")
-      VALUES ('${commentId}', '${postId}', ${userSql}, '${safeName}', ${avatarSql}, '${safeContent}', 0, 0, ${parentSql}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-    `);
+      VALUES (${commentId}, ${postId}, ${userId || null}, ${userName}, ${userAvatar || null}, ${cleanContent}, 0, 0, ${parentId || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    `;
 
     // Increment share/comment count on post
-    await db.$executeRawUnsafe(`
-      UPDATE "DoctorPost" SET "sharesCount" = "sharesCount" + 1 WHERE "id" = '${postId}'
-    `).catch(() => {});
+    await db.$executeRaw`
+      UPDATE "DoctorPost" SET "sharesCount" = "sharesCount" + 1 WHERE "id" = ${postId}
+    `.catch(() => {});
 
     const newComment = {
       id: commentId,

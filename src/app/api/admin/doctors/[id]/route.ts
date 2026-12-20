@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
+    await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN']);
     const doctor = await db.doctor.findUnique({
       where: { id: params.id },
       include: {

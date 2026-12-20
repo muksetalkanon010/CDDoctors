@@ -21,6 +21,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import AdminChangePasswordModal from '@/components/admin/AdminChangePasswordModal';
+import AdminDropdown from '@/components/admin/AdminDropdown';
 
 interface UserRecord {
   id: string;
@@ -454,17 +455,15 @@ export default function AdminUsersPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Admin Role *</label>
-                  <select
-                    value={newAdminRole}
-                    onChange={(e) => setNewAdminRole(e.target.value as 'SUPER_ADMIN' | 'OWNER_ADMIN')}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 text-xs font-bold text-slate-900 outline-none"
-                  >
-                    <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-                    <option value="OWNER_ADMIN">OWNER_ADMIN</option>
-                  </select>
-                </div>
+                <AdminDropdown
+                  label="Admin Role *"
+                  value={newAdminRole}
+                  onChange={(val) => setNewAdminRole(val as 'SUPER_ADMIN' | 'OWNER_ADMIN')}
+                  options={[
+                    { value: 'SUPER_ADMIN', label: 'SUPER_ADMIN' },
+                    { value: 'OWNER_ADMIN', label: 'OWNER_ADMIN' },
+                  ]}
+                />
               </div>
 
               <div>

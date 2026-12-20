@@ -21,6 +21,7 @@ import {
   AlertCircle,
   Eye
 } from 'lucide-react';
+import AdminDropdown from '@/components/admin/AdminDropdown';
 
 interface BloodDonor {
   id: string;
@@ -284,72 +285,58 @@ export default function AdminBloodDonorsPage() {
   };
 
   return (
-    <div className="space-y-8 pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="max-w-5xl mx-auto space-y-5 pb-12">
+      {/* Minimal Header */}
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-extrabold text-rose-600 mb-1 uppercase tracking-wider">
-            <Droplet className="w-4 h-4 fill-rose-600" /> Central Admin Management
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-nuvicaNavy-900 tracking-tight">
-            Blood Donors Directory Control
+          <h1 className="text-xl sm:text-2xl font-black text-nuvicaNavy-950 tracking-tight">
+            Blood Donors
           </h1>
-          <p className="text-xs text-slate-500 font-semibold mt-0.5">
-            Review pending registrations, manage donor availability, and maintain blood donor listings in Chuadanga.
+          <p className="text-xs text-slate-400 font-medium mt-0.5">
+            {stats.total} total donors • {stats.pending} pending review
           </p>
         </div>
 
         <button
+          type="button"
           onClick={openAddModal}
-          className="btn-nuvica-primary !bg-rose-600 hover:!bg-rose-700 text-xs !py-3 !px-5 flex items-center gap-2 shrink-0"
+          className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.97] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
         >
-          <Plus className="w-4 h-4" /> Manually Add Donor
+          <Plus className="w-4 h-4" />
+          <span>Add Donor</span>
         </button>
       </div>
 
-      {/* 1. STATS DASHBOARD CARDS */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1">
-          <span className="text-[11px] font-extrabold uppercase text-slate-400">Total Donors</span>
-          <div className="text-2xl font-black text-nuvicaNavy-900">{stats.total}</div>
-        </div>
-
-        <div className="bg-amber-50/80 p-4 rounded-2xl border border-amber-200/80 shadow-xs space-y-1">
-          <span className="text-[11px] font-extrabold uppercase text-amber-800 flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5 text-amber-600" /> Pending Review
-          </span>
-          <div className="text-2xl font-black text-amber-900">{stats.pending}</div>
-        </div>
-
-        <div className="bg-sky-50/80 p-4 rounded-2xl border border-sky-200/80 shadow-xs space-y-1">
-          <span className="text-[11px] font-extrabold uppercase text-sky-800 flex items-center gap-1">
-            <UserCheck className="w-3.5 h-3.5 text-sky-600" /> Approved Donors
-          </span>
-          <div className="text-2xl font-black text-sky-900">{stats.approved}</div>
-        </div>
-
-        <div className="bg-rose-50/80 p-4 rounded-2xl border border-rose-200/80 shadow-xs space-y-1">
-          <span className="text-[11px] font-extrabold uppercase text-rose-800 flex items-center gap-1">
-            <Droplet className="w-3.5 h-3.5 text-rose-600 fill-rose-600" /> Available Now
-          </span>
-          <div className="text-2xl font-black text-rose-900">{stats.available}</div>
-        </div>
-
-        <div className="bg-slate-100 p-4 rounded-2xl border border-slate-200 shadow-xs space-y-1 col-span-2 md:col-span-1">
-          <span className="text-[11px] font-extrabold uppercase text-slate-500 flex items-center gap-1">
-            <UserX className="w-3.5 h-3.5 text-slate-400" /> Unavailable
-          </span>
-          <div className="text-2xl font-black text-slate-700">{stats.unavailable}</div>
-        </div>
+      {/* Minimal Stat Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        {[
+          { label: 'Total', value: stats.total },
+          { label: 'Pending', value: stats.pending },
+          { label: 'Approved', value: stats.approved },
+          { label: 'Available', value: stats.available },
+          { label: 'Unavailable', value: stats.unavailable },
+        ].map((item, idx) => (
+          <div
+            key={item.label}
+            className={`bg-white px-4 py-3.5 rounded-2xl border border-slate-200/80 ${
+              idx === 4 ? 'col-span-2 sm:col-span-1' : ''
+            }`}
+          >
+            <span className="text-[11px] font-semibold text-slate-400 block">{item.label}</span>
+            <div className="text-2xl font-black text-nuvicaNavy-950 tracking-tight mt-1">
+              {item.value}
+            </div>
+          </div>
+        ))}
       </div>
 
-      {/* 2. FILTER & SEARCH CONTROLS */}
-      <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+      {/* Filter & Search Controls (Zero Overflow) */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 space-y-3.5">
         {/* Status Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-3">
+        <div className="flex flex-wrap gap-1.5 border-b border-slate-100 pb-3">
           {[
-            { id: 'all', label: 'All Donors', count: stats.total },
-            { id: 'pending', label: 'Pending Approval', count: stats.pending, badgeColor: 'bg-amber-500 text-white' },
+            { id: 'all', label: 'All', count: stats.total },
+            { id: 'pending', label: 'Pending', count: stats.pending },
             { id: 'approved', label: 'Approved', count: stats.approved },
             { id: 'rejected', label: 'Rejected' },
           ].map((tab) => {
@@ -357,18 +344,19 @@ export default function AdminBloodDonorsPage() {
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                   isActive
-                    ? 'bg-nuvicaNavy-900 text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 <span>{tab.label}</span>
                 {tab.count !== undefined && (
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                      tab.badgeColor || (isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700')
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                      isActive ? 'bg-white/25 text-white' : 'bg-slate-200/80 text-slate-600'
                     }`}
                   >
                     {tab.count}
@@ -380,48 +368,50 @@ export default function AdminBloodDonorsPage() {
         </div>
 
         {/* Filters Grid */}
-        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <select
+        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <AdminDropdown
+            className="sm:col-span-3 min-w-0"
             value={selectedGroup}
-            onChange={(e) => setSelectedGroup(e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-slate-50/50"
-          >
-            {BLOOD_GROUPS.map((bg) => (
-              <option key={bg} value={bg}>
-                {bg === 'All' ? 'All Blood Groups' : bg}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setSelectedGroup(val)}
+            options={BLOOD_GROUPS.map((bg) => ({
+              value: bg,
+              label: bg === 'All' ? 'All Blood Groups' : bg,
+            }))}
+          />
 
-          <select
+          <AdminDropdown
+            className="sm:col-span-3 min-w-0"
             value={selectedArea}
-            onChange={(e) => setSelectedArea(e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-slate-50/50"
-          >
-            {CHUADANGA_AREAS.map((area) => (
-              <option key={area} value={area}>
-                {area === 'All' ? 'All Areas in Chuadanga' : area}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setSelectedArea(val)}
+            options={CHUADANGA_AREAS.map((area) => ({
+              value: area,
+              label: area === 'All' ? 'All Areas' : area,
+            }))}
+          />
 
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name, phone, address..."
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-            />
-            <button type="submit" className="btn-nuvica-primary text-xs !py-2.5 !px-4">
+          <div className="sm:col-span-6 flex items-center gap-2 min-w-0">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search name, phone, address..."
+                className="w-full min-w-0 pl-8 pr-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 bg-white outline-none focus:border-sky-500"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.97] text-white text-xs font-bold transition-all cursor-pointer shrink-0"
+            >
               Filter
             </button>
           </div>
         </form>
       </div>
 
-      {/* 3. DONOR TABLE */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+      {/* Donor Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-slate-400 font-semibold text-xs">
             Loading blood donors data...
@@ -669,18 +659,15 @@ export default function AdminBloodDonorsPage() {
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Blood Group *</label>
-                  <select
-                    value={formData.bloodGroup}
-                    onChange={(e) => setFormData({ ...formData, bloodGroup: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-rose-700"
-                  >
-                    {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
-                      <option key={bg} value={bg}>{bg}</option>
-                    ))}
-                  </select>
-                </div>
+                <AdminDropdown
+                  label="Blood Group *"
+                  value={formData.bloodGroup}
+                  onChange={(val) => setFormData({ ...formData, bloodGroup: val })}
+                  options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => ({
+                    value: bg,
+                    label: bg,
+                  }))}
+                />
 
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700">Age *</label>
@@ -693,44 +680,38 @@ export default function AdminBloodDonorsPage() {
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Gender</label>
-                  <select
-                    value={formData.gender}
-                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
+                <AdminDropdown
+                  label="Gender"
+                  value={formData.gender}
+                  onChange={(val) => setFormData({ ...formData, gender: val })}
+                  options={[
+                    { value: 'Male', label: 'Male' },
+                    { value: 'Female', label: 'Female' },
+                    { value: 'Other', label: 'Other' },
+                  ]}
+                />
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Area / Upazila *</label>
-                  <select
-                    value={formData.area}
-                    onChange={(e) => setFormData({ ...formData, area: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium"
-                  >
-                    <option value="Chuadanga Sadar">Chuadanga Sadar</option>
-                    <option value="Alamdanga">Alamdanga</option>
-                    <option value="Damurhuda">Damurhuda</option>
-                    <option value="Jibannagar">Jibannagar</option>
-                  </select>
-                </div>
+                <AdminDropdown
+                  label="Area / Upazila *"
+                  value={formData.area}
+                  onChange={(val) => setFormData({ ...formData, area: val })}
+                  options={[
+                    { value: 'Chuadanga Sadar', label: 'Chuadanga Sadar' },
+                    { value: 'Alamdanga', label: 'Alamdanga' },
+                    { value: 'Damurhuda', label: 'Damurhuda' },
+                    { value: 'Jibannagar', label: 'Jibannagar' },
+                  ]}
+                />
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Availability</label>
-                  <select
-                    value={formData.availability}
-                    onChange={(e) => setFormData({ ...formData, availability: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium"
-                  >
-                    <option value="available">Available Now</option>
-                    <option value="unavailable">Currently Unavailable</option>
-                  </select>
-                </div>
+                <AdminDropdown
+                  label="Availability"
+                  value={formData.availability}
+                  onChange={(val) => setFormData({ ...formData, availability: val })}
+                  options={[
+                    { value: 'available', label: 'Available Now' },
+                    { value: 'unavailable', label: 'Currently Unavailable' },
+                  ]}
+                />
 
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-bold text-slate-700">Address / Neighborhood *</label>
@@ -743,18 +724,17 @@ export default function AdminBloodDonorsPage() {
                   />
                 </div>
 
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-bold text-slate-700">Approval Status</label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium"
-                  >
-                    <option value="approved">Approved (Publicly Visible)</option>
-                    <option value="pending">Pending Review</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
-                </div>
+                <AdminDropdown
+                  className="sm:col-span-2"
+                  label="Approval Status"
+                  value={formData.status}
+                  onChange={(val) => setFormData({ ...formData, status: val })}
+                  options={[
+                    { value: 'approved', label: 'Approved (Publicly Visible)' },
+                    { value: 'pending', label: 'Pending Review' },
+                    { value: 'rejected', label: 'Rejected' },
+                  ]}
+                />
 
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-bold text-slate-700">Note</label>

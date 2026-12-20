@@ -2,22 +2,52 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
-    const divisions = await db.division.findMany({
-      include: {
-        districts: {
-          include: {
-            _count: { select: { hospitals: true } },
+    await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN']);
+
+    const [divisions, hospitals] = await Promise.all([
+      db.division.findMany({
+        include: {
+          districts: {
+            include: {
+              _count: { select: { hospitals: true } },
+            },
           },
         },
-      },
-      orderBy: { nameEn: 'asc' },
-    });
+        orderBy: { nameEn: 'asc' },
+      }),
+      db.hospital.findMany({
+        select: {
+          id: true,
+          name: true,
+          hospitalType: true,
+          status: true,
+          address: true,
+          district: {
+            select: {
+              id: true,
+              nameBn: true,
+              nameEn: true,
+              division: {
+                select: {
+                  nameBn: true,
+                  nameEn: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
 
-    return NextResponse.json({ divisions });
+    return NextResponse.json({ divisions, hospitals });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const status = error?.message === 'UNAUTHORIZED' ? 401 : error?.message === 'FORBIDDEN' ? 403 : 500;
+    return NextResponse.json({ error: error.message }, { status });
   }
 }
 

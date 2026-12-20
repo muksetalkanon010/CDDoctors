@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
+import AdminDropdown from '@/components/admin/AdminDropdown';
+import { getAdminCache, setAdminCache } from '@/lib/adminCache';
 import { 
   UserCheck, 
   Plus, 
@@ -70,7 +73,15 @@ export default function AdminDoctorsPage() {
   const [selectedDays, setSelectedDays] = useState<number[]>([6, 0, 1, 2, 3, 4]); // Sat to Thu default
 
   const fetchData = async () => {
-    setLoading(true);
+    const cachedDocs = getAdminCache('/api/admin/doctors');
+    const cachedHosps = getAdminCache('/api/admin/hospitals');
+    if (cachedDocs?.doctors && cachedHosps?.hospitals) {
+      setDoctors(cachedDocs.doctors);
+      setHospitals(cachedHosps.hospitals);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const [docRes, hospRes] = await Promise.all([
         fetch('/api/admin/doctors'),
@@ -79,13 +90,17 @@ export default function AdminDoctorsPage() {
       const docData = await docRes.json();
       const hospData = await hospRes.json();
 
-      if (docData && Array.isArray(docData.doctors)) setDoctors(docData.doctors);
+      if (docData && Array.isArray(docData.doctors)) {
+        setDoctors(docData.doctors);
+        setAdminCache('/api/admin/doctors', docData);
+      }
       if (hospData && Array.isArray(hospData.hospitals)) {
         setHospitals(hospData.hospitals);
+        setAdminCache('/api/admin/hospitals', hospData);
         if (hospData.hospitals.length > 0) {
           const firstHId = hospData.hospitals[0].id;
-          setFormData((prev) => ({ ...prev, hospitalId: firstHId }));
-          setAssignedHospitalIds([firstHId]);
+          setFormData((prev) => ({ ...prev, hospitalId: prev.hospitalId || firstHId }));
+          setAssignedHospitalIds((prev) => (prev.length ? prev : [firstHId]));
           fetchDepartments(firstHId);
         }
       }
@@ -289,130 +304,158 @@ export default function AdminDoctorsPage() {
   const defaultPhoto = 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=400&auto=format&fit=crop&q=80';
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-6">
+    <div className="max-w-6xl mx-auto space-y-5 pb-12">
+      {/* Minimal Header */}
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-nuvicaNavy-900 tracking-tight">Doctors Management</h1>
-          <p className="text-slate-500 text-xs sm:text-sm font-semibold">
-            Add doctors, select available days of the week, and assign to single or multiple Chuadanga hospitals.
+          <h1 className="text-xl sm:text-2xl font-black text-nuvicaNavy-950 tracking-tight">
+            Doctors
+          </h1>
+          <p className="text-xs text-slate-400 font-medium mt-0.5">
+            {doctors.length} specialist profiles
           </p>
         </div>
 
         <Link
           href="/admin/doctors/new"
-          className="btn-nuvica-primary text-xs !py-3 !px-5 shadow-md flex items-center gap-2"
+          className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.97] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-all shrink-0"
         >
-          <Plus className="w-4 h-4 text-nuvicaMint-400" />
-          Add New Doctor
+          <Plus className="w-4 h-4" />
+          <span>Add Doctor</span>
         </Link>
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between gap-4">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+      <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by doctor name, BMDC reg number, or specialization..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-2 text-xs focus:outline-none focus:border-nuvicaNavy-800 font-medium"
+            placeholder="Search by doctor name, BMDC, or specialization..."
+            className="w-full bg-slate-50 border border-slate-200/80 rounded-xl pl-10 pr-4 py-2.5 text-xs focus:outline-none focus:border-sky-500 focus:bg-white font-medium transition-colors"
           />
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-bold text-slate-500">Filter Hospital:</span>
-          <select
-            value={hospitalFilter}
-            onChange={(e) => setHospitalFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 text-xs font-semibold focus:outline-none"
-          >
-            <option value="ALL">All Hospitals</option>
-            {hospitals.map((h) => (
-              <option key={h.id} value={h.id}>{h.name}</option>
-            ))}
-          </select>
-        </div>
+        <AdminDropdown
+          className="sm:w-60 shrink-0"
+          value={hospitalFilter}
+          onChange={(val) => setHospitalFilter(val)}
+          searchable
+          options={[
+            { value: 'ALL', label: 'All Hospitals' },
+            ...hospitals.map((h) => ({ value: h.id, label: h.name })),
+          ]}
+        />
       </div>
 
       {/* Doctors Grid */}
       {loading ? (
-        <div className="text-center py-12 text-xs text-slate-500 font-semibold">
-          Loading Doctors Data...
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="bg-white rounded-3xl border border-slate-200/80 p-4 space-y-4 animate-pulse">
+              <div className="flex gap-3.5">
+                <div className="w-[100px] h-[100px] rounded-2xl bg-slate-100 shrink-0" />
+                <div className="flex-1 space-y-2 py-1">
+                  <div className="h-4 w-3/4 rounded bg-slate-100" />
+                  <div className="h-3 w-full rounded bg-slate-100" />
+                  <div className="h-3 w-1/2 rounded bg-slate-100" />
+                </div>
+              </div>
+              <div className="h-9 rounded-2xl bg-slate-100" />
+            </div>
+          ))}
         </div>
       ) : filteredDoctors.length === 0 ? (
-        <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 text-slate-500 text-sm">
-          No doctors found. Click "Add New Doctor" to add specialists to Chittagong hospitals.
+        <div className="bg-white rounded-2xl p-12 text-center border border-slate-200/80 text-slate-400 text-xs font-medium">
+          No doctors found. Click &quot;Add Doctor&quot; to add a specialist.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredDoctors.map((doc) => {
-            const daysList = doc.schedules && doc.schedules.length > 0
-              ? doc.schedules.map((s: any) => WEEK_DAYS.find(w => w.value === s.dayOfWeek)?.short).filter(Boolean).join(', ')
-              : 'Sat, Sun, Mon, Tue, Wed, Thu';
+            const uniqueDayOrder = [6, 0, 1, 2, 3, 4, 5];
+            const daySet = new Set<number>(
+              doc.schedules && doc.schedules.length > 0
+                ? doc.schedules.map((s: any) => s.dayOfWeek)
+                : [6, 0, 1, 2, 3, 4]
+            );
+            const daysList =
+              daySet.size === 7
+                ? 'Every day'
+                : uniqueDayOrder
+                    .filter((d) => daySet.has(d))
+                    .map((d) => WEEK_DAYS.find((w) => w.value === d)?.short)
+                    .filter(Boolean)
+                    .join(', ');
 
             return (
-              <div key={doc.id} className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden p-5 space-y-4 flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-start gap-4">
+              <div
+                key={doc.id}
+                className="bg-white rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300 p-4 flex flex-col justify-between gap-4"
+              >
+                {/* Top Section: 1:1 Photo on Left + Credentials on Right */}
+                <div className="flex items-start gap-3.5">
+                  <div className="aspect-square w-[100px] sm:w-[110px] shrink-0 rounded-2xl overflow-hidden shadow-xs border-2 border-white bg-slate-100">
                     <img
                       src={doc.photoUrl || defaultPhoto}
                       alt={doc.name}
-                      className="w-16 h-16 rounded-2xl object-cover border-2 border-slate-100 shadow-sm shrink-0 bg-slate-100"
+                      className="w-full h-full object-cover"
                     />
-                    <div>
-                      <span className="badge-mint text-[10px] py-0.5 px-2 font-bold">{doc.specialization}</span>
-                      <h3 className="font-black text-base text-nuvicaNavy-900 leading-snug mt-1">{doc.name}</h3>
-                      <p className="text-xs text-slate-500 font-medium">{doc.degrees}</p>
-                    </div>
                   </div>
 
-                  <div className="text-xs text-slate-600 space-y-1.5 pt-3 border-t border-slate-100 font-medium">
-                    <div className="flex items-center gap-2">
-                      <Building2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span className="font-bold text-slate-800">{doc.hospital?.name}</span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-start gap-1.5">
+                      <h3 className="font-black text-[15px] sm:text-base text-nuvicaNavy-950 leading-snug line-clamp-2">
+                        {doc.name}
+                      </h3>
+                      <OfficialVerifiedBadge className="w-4 h-4 shrink-0 mt-0.5" />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>Available: <strong className="text-sky-700">{daysList}</strong></span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <DollarSign className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>Fee: <strong className="text-sky-700">৳{doc.consultationFee} BDT</strong></span>
-                    </div>
+                    <p className="text-[11.5px] text-slate-400 font-medium line-clamp-2 leading-snug">
+                      {doc.degrees}
+                    </p>
+                    <p className="text-xs sm:text-[13px] font-black text-sky-700 leading-snug truncate">
+                      {doc.specialization}
+                    </p>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                      doc.status === 'ACTIVE' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'
-                    }`}>
-                      {doc.status}
+                {/* Middle: Minimal Chamber Meta */}
+                <div className="bg-slate-50/70 rounded-2xl px-3.5 py-2.5 text-xs text-slate-600 space-y-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Building2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                    <span className="font-semibold text-slate-800 truncate">
+                      {doc.hospital?.name || 'No hospital assigned'}
                     </span>
-                    {doc.posterUrl && (
-                      <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1" title="Facebook AI Automation Ready">
-                        🤖 পোস্টার যুক্ত
-                      </span>
-                    )}
                   </div>
+                  <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="flex items-center gap-1.5 min-w-0 truncate text-slate-500">
+                      <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span className="truncate font-medium">{daysList}</span>
+                    </span>
+                    <span className="font-bold text-sky-700 shrink-0">
+                      ৳{doc.consultationFee}
+                    </span>
+                  </div>
+                </div>
 
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/admin/doctors/${doc.id}/edit`}
-                      className="btn-nuvica-secondary text-xs !py-1.5 !px-3 flex items-center gap-1"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" /> Edit Profile & Days
-                    </Link>
-                    <button
-                      onClick={() => setDeletingDoctor(doc)}
-                      className="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50 border border-slate-200"
-                      title="Delete Doctor"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                {/* Bottom Actions */}
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/admin/doctors/${doc.id}/edit`}
+                    className="flex-1 py-2.5 px-3 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-[0.98] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Profile</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setDeletingDoctor(doc)}
+                    className="p-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
+                    title="Delete Doctor"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             );
@@ -579,19 +622,20 @@ export default function AdminDoctorsPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-slate-700">Assigned Hospital</label>
-                    <select
-                      name="hospitalId"
-                      value={formData.hospitalId}
-                      onChange={handleInputChange}
-                      className="w-full bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:border-nuvicaNavy-800"
-                    >
-                      {hospitals.map((h) => (
-                        <option key={h.id} value={h.id}>{h.name} ({h.hospitalType})</option>
-                      ))}
-                    </select>
-                  </div>
+                  <AdminDropdown
+                    label="Assigned Hospital"
+                    value={formData.hospitalId}
+                    onChange={(val) =>
+                      handleInputChange({
+                        target: { name: 'hospitalId', value: val },
+                      } as React.ChangeEvent<HTMLSelectElement>)
+                    }
+                    searchable
+                    options={hospitals.map((h) => ({
+                      value: h.id,
+                      label: `${h.name} (${h.hospitalType})`,
+                    }))}
+                  />
                 )}
               </div>
 

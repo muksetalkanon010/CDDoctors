@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, FileText } from 'lucide-react';
+import QRCode from 'qrcode';
 
 interface PosThermalTokenModalProps {
   token: {
@@ -188,6 +189,24 @@ function TokenPassCard({
 
   const { venueName, roomFormatted } = getHospitalAndChamber(doctor, token, hospital);
   const serialFormatted = formatSerialBangla(token.serialNumber);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!token.appointmentCode) {
+      setQrDataUrl('');
+      return;
+    }
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://cddoctors.online';
+    const trackUrl = `${origin}/track/${encodeURIComponent(token.appointmentCode)}`;
+    QRCode.toDataURL(trackUrl, {
+      width: 192,
+      margin: 0,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#000000', light: '#ffffff' },
+    })
+      .then((url) => setQrDataUrl(url))
+      .catch(() => setQrDataUrl(''));
+  }, [token.appointmentCode]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-300 p-3.5 shadow-xs font-sans text-slate-900 select-none">
@@ -200,16 +219,23 @@ function TokenPassCard({
             {venueName}
           </div>
           {roomFormatted && (
-            <div className="text-[11px] font-bold text-sky-800 leading-tight mt-0.5">
+            <div className="text-[11px] font-bold text-slate-950 leading-tight mt-0.5">
               {roomFormatted}
             </div>
           )}
         </div>
 
-        {/* Right: CD DOCTORS */}
-        <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
-          CD DOCTORS
-        </span>
+        {/* Right: CD Doctors Logo & Brand Name */}
+        <div className="flex items-center gap-0.5 shrink-0">
+          <img
+            src="/logo.png"
+            alt="CD Doctors"
+            className="w-5 h-5 object-contain shrink-0 -mr-0.5"
+          />
+          <span className="text-[11px] font-extrabold text-slate-900 tracking-tight leading-none">
+            CD Doctors
+          </span>
+        </div>
       </div>
 
       {/* 2. MAIN HORIZONTAL BODY */}
@@ -264,7 +290,7 @@ function TokenPassCard({
 
             <div className="col-span-2 pt-1 border-t border-slate-100 flex items-baseline gap-1 text-[10.5px]">
               <span className="text-slate-500 font-medium shrink-0">Time:</span>
-              <span className="font-bold text-slate-800 font-mono">
+              <span className="font-bold text-slate-900">
                 {bookingTimeStr ? `${bookingTimeStr}, ` : ''}{bookingDateStr}
               </span>
             </div>
@@ -277,21 +303,31 @@ function TokenPassCard({
 
         </div>
 
-        {/* RIGHT SIDE: Standout Serial Number (4 cols) */}
-        <div className="col-span-4 flex flex-col items-center justify-center text-center space-y-0.5">
-          <span className="text-[9.5px] font-extrabold text-slate-500 uppercase tracking-widest">
-            SERIAL NO
-          </span>
-          
-          {/* Large Bangla Serial (01, 02, 03... strictly in Bangla digits) */}
-          <div className="text-4xl sm:text-5xl font-black text-slate-950 tracking-tight font-sans py-0.5 leading-none">
-            {serialFormatted}
+        {/* RIGHT SIDE: Standout Serial Number & Scannable QR Code (4 cols) */}
+        <div className="col-span-4 self-stretch flex flex-col items-center justify-between text-center py-0.5">
+          <div className="flex flex-col items-center space-y-0.5">
+            <span className="text-[9px] font-extrabold text-slate-500 uppercase tracking-widest leading-none">
+              SERIAL NO
+            </span>
+
+            {/* Bangla Serial (01, 02, 03...) */}
+            <div className="text-[52px] sm:text-[58px] font-black text-slate-950 tracking-tight font-sans leading-none pt-1">
+              {serialFormatted}
+            </div>
           </div>
 
-          {token.appointmentCode && (
-            <span className="text-[8px] font-mono font-medium text-slate-400 block pt-0.5">
-              {token.appointmentCode}
-            </span>
+          {qrDataUrl && (
+            <div className="flex flex-col items-center gap-1 pt-1">
+              <img
+                src={qrDataUrl}
+                alt="Scan to Track Serial"
+                className="w-24 h-24 block mx-auto"
+                style={{ imageRendering: 'pixelated' }}
+              />
+              <span className="text-[9px] font-semibold text-slate-600 leading-none">
+                Scan to Track
+              </span>
+            </div>
           )}
         </div>
 
@@ -383,7 +419,7 @@ export default function PosThermalTokenModal({
       {/* 2. DEDICATED PRINT PORTAL (ISOLATED DIRECTLY ON BODY TO PREVENT 3 PAGES)  */}
       {/* ========================================================================= */}
       {isMounted && typeof document !== 'undefined' && createPortal(
-        <div id="pos-thermal-print-area">
+        <div id="pos-thermal-print-area" className="print-sheet-root">
           <TokenPassCard token={token} doctor={doctor} hospital={hospital} />
         </div>,
         document.body
@@ -425,6 +461,11 @@ export default function PosThermalTokenModal({
           }
 
           /* Display ONLY the compact pass card */
+          #pos-thermal-print-area,
+          #pos-thermal-print-area * {
+            visibility: visible !important;
+          }
+
           #pos-thermal-print-area {
             display: block !important;
             position: static !important;

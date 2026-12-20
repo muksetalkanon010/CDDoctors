@@ -25,6 +25,7 @@ function MobileBottomNavContent() {
   const isDoctorPortal = pathname === '/doctor' || pathname.startsWith('/doctor/');
   const isAdminPortal = pathname === '/admin' || pathname.startsWith('/admin/');
   const isHospitalPortal = pathname === '/hospital' || pathname.startsWith('/hospital/');
+  const isTvRoute = pathname === '/tv' || pathname.startsWith('/tv/') || pathname.includes('/tv-display');
   const isDoctorDetailPage = pathname.startsWith('/doctors/') && pathname !== '/doctors';
   const isBookingPage = pathname.startsWith('/book/') || pathname === '/book';
   const isVideoRoom = pathname.startsWith('/telemedicine/room');
@@ -44,7 +45,7 @@ function MobileBottomNavContent() {
     return () => window.removeEventListener('cd-hide-bottom-nav', handler);
   }, []);
 
-  if (isAdminPortal || isDoctorPortal || isAuthPage || isDoctorDetailPage || isBookingPage || isVideoRoom) {
+  if (isAdminPortal || isDoctorPortal || isTvRoute || isAuthPage || isDoctorDetailPage || isBookingPage || isVideoRoom) {
     return null;
   }
 

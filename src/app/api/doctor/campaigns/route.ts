@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { cookies } from 'next/headers';
+import { getDoctorSessionId } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const cookieStore = cookies();
-    const doctorId = cookieStore.get('cddoctor_session')?.value;
+    const doctorId = getDoctorSessionId();
 
     if (!doctorId) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -29,8 +28,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = cookies();
-    const doctorId = cookieStore.get('cddoctor_session')?.value;
+    const doctorId = getDoctorSessionId();
 
     if (!doctorId) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

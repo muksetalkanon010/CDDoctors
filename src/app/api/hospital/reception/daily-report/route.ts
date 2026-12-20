@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireHospitalAccess } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,15 @@ export async function GET(request: Request) {
 
     if (!hospital) {
       return NextResponse.json({ success: false, error: 'হাসপাতাল খুঁজে পাওয়া যায়নি।' }, { status: 404 });
+    }
+
+    try {
+      await requireHospitalAccess(hospital.id);
+    } catch (err: any) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: err?.message === 'FORBIDDEN' ? 403 : 401 }
+      );
     }
 
     const doctors = await db.doctor.findMany({

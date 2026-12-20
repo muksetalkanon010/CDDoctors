@@ -20,11 +20,13 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 export default function PushNotificationPrompt() {
   const pathname = usePathname();
+  const isTvRoute = pathname === '/tv' || pathname.startsWith('/tv/') || pathname.includes('/tv-display');
   const [visible, setVisible] = useState(false);
   const [publicKey, setPublicKey] = useState<string | null>(null);
   const [enabling, setEnabling] = useState(false);
 
   useEffect(() => {
+    if (isTvRoute) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 

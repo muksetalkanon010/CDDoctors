@@ -26,9 +26,72 @@ function formatBanglaTime(timeStr: string): string {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const hospitalIdParam = searchParams.get('hospitalId');
+    let hospitalIdParam = searchParams.get('hospitalId');
     const hospitalSlug = searchParams.get('hospitalSlug');
+    const deviceToken = searchParams.get('deviceToken')?.trim() || '';
+    const strict = searchParams.get('strict') === '1';
     const date = searchParams.get('date') || new Date().toISOString().split('T')[0];
+
+    let tvScreenInfo: {
+      id: string;
+      screenName: string;
+      doctorId: string | null;
+      visibleDoctorIds: string[] | null;
+      tickerText: string;
+    } | null = null;
+    if (deviceToken) {
+      const screen = await db.tvDisplayScreen.findUnique({
+        where: { deviceToken },
+        select: {
+          id: true,
+          status: true,
+          hospitalId: true,
+          doctorId: true,
+          visibleDoctorIds: true,
+          tickerText: true,
+          screenName: true,
+        },
+      });
+
+      if (!screen || screen.status !== 'PAIRED' || !screen.hospitalId) {
+        return NextResponse.json(
+          { success: false, code: 'UNPAIRED', error: 'TV screen is not paired to any hospital.' },
+          { status: 403 }
+        );
+      }
+
+      let parsedVisibleIds: string[] | null = null;
+      if (screen.visibleDoctorIds) {
+        try {
+          const arr = JSON.parse(screen.visibleDoctorIds);
+          if (Array.isArray(arr) && arr.length > 0) {
+            parsedVisibleIds = arr.filter((id: any) => typeof id === 'string').slice(0, 6);
+          }
+        } catch {}
+      }
+
+      // Lock strictly to the paired hospital (prevents cross-hospital mismatch)
+      hospitalIdParam = screen.hospitalId;
+      tvScreenInfo = {
+        id: screen.id,
+        screenName: screen.screenName,
+        doctorId: screen.doctorId,
+        visibleDoctorIds: parsedVisibleIds,
+        tickerText: screen.tickerText || '',
+      };
+
+      // Update heartbeat asynchronously
+      db.tvDisplayScreen
+        .update({ where: { id: screen.id }, data: { lastSeenAt: new Date() } })
+        .catch(() => {});
+    }
+
+    if (strict && !hospitalIdParam && !hospitalSlug) {
+      return NextResponse.json(
+        { success: false, code: 'MISSING_HOSPITAL', error: 'No hospital or TV pairing specified.' },
+        { status: 400 }
+      );
+    }
 
     // Fast parallel fetch when hospitalId is known (1 DB roundtrip instead of 4)
     let hospital: any = null;
@@ -52,7 +115,22 @@ export async function GET(request: Request) {
       const [hospRes, docsRes, apptsRes] = await Promise.all([
         db.hospital.findUnique({
           where: { id: hospitalIdParam },
-          select: { id: true, name: true, slug: true, address: true, phone: true, noticeText: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            address: true,
+            phone: true,
+            noticeText: true,
+            description: true,
+            district: {
+              select: {
+                nameBn: true,
+                nameEn: true,
+                division: { select: { nameBn: true, nameEn: true } },
+              },
+            },
+          },
         }),
         db.doctor.findMany({
           where: {
@@ -91,14 +169,44 @@ export async function GET(request: Request) {
       if (hospitalSlug) {
         hospital = await db.hospital.findUnique({
           where: { slug: hospitalSlug },
-          select: { id: true, name: true, slug: true, address: true, phone: true, noticeText: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            address: true,
+            phone: true,
+            noticeText: true,
+            description: true,
+            district: {
+              select: {
+                nameBn: true,
+                nameEn: true,
+                division: { select: { nameBn: true, nameEn: true } },
+              },
+            },
+          },
         });
       }
 
       if (!hospital) {
         hospital = await db.hospital.findFirst({
           where: { status: 'ACTIVE' },
-          select: { id: true, name: true, slug: true, address: true, phone: true, noticeText: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            address: true,
+            phone: true,
+            noticeText: true,
+            description: true,
+            district: {
+              select: {
+                nameBn: true,
+                nameEn: true,
+                division: { select: { nameBn: true, nameEn: true } },
+              },
+            },
+          },
         });
       }
 
@@ -214,6 +322,54 @@ export async function GET(request: Request) {
       };
     });
 
+    // Load matching CD Doctors brand/ad tickers (Global, Division, District, Hospital)
+    let brandTickers: string[] = [];
+    try {
+      const distBn = hospital?.district?.nameBn || '';
+      const distEn = hospital?.district?.nameEn || '';
+      const divBn = hospital?.district?.division?.nameBn || '';
+      const divEn = hospital?.district?.division?.nameEn || '';
+
+      const orConditions: any[] = [
+        { scope: 'GLOBAL' },
+        { scope: 'HOSPITAL', targetHospitalId: hospital.id },
+      ];
+      if (distBn) orConditions.push({ scope: 'DISTRICT', targetDistrict: distBn });
+      if (distEn && distEn !== distBn) orConditions.push({ scope: 'DISTRICT', targetDistrict: distEn });
+      if (divBn) orConditions.push({ scope: 'DIVISION', targetDivision: divBn });
+      if (divEn && divEn !== divBn) orConditions.push({ scope: 'DIVISION', targetDivision: divEn });
+
+      const matchedAds = await db.tvAdTicker.findMany({
+        where: {
+          isActive: true,
+          OR: orConditions,
+        },
+        select: { scope: true, text: true },
+        orderBy: [{ orderIndex: 'asc' }, { createdAt: 'desc' }],
+      });
+
+      // Strict Priority Rule: Hospital > District > Division > Global
+      const hospitalAds = matchedAds.filter((a) => a.scope === 'HOSPITAL');
+      const districtAds = matchedAds.filter((a) => a.scope === 'DISTRICT');
+      const divisionAds = matchedAds.filter((a) => a.scope === 'DIVISION');
+      const globalAds = matchedAds.filter((a) => a.scope === 'GLOBAL');
+
+      const winningAds =
+        hospitalAds.length > 0
+          ? hospitalAds
+          : districtAds.length > 0
+          ? districtAds
+          : divisionAds.length > 0
+          ? divisionAds
+          : globalAds;
+
+      brandTickers = winningAds
+        .map((a) => a.text.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+    } catch {
+      brandTickers = [];
+    }
+
     return NextResponse.json({
       success: true,
       hospital: {
@@ -223,7 +379,10 @@ export async function GET(request: Request) {
         address: hospital.address,
         phone: hospital.phone,
         noticeText: hospital.noticeText || '',
+        description: hospital.description || '',
       },
+      brandTickers,
+      tvScreen: tvScreenInfo,
       date,
       overallStats: {
         totalToday,

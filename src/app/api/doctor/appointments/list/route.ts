@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { getDoctorSessionId, getSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,16 @@ export async function GET(request: Request) {
 
     if (!doctorId) {
       return NextResponse.json({ error: 'Doctor ID is required' }, { status: 400 });
+    }
+
+    const sessionDoctorId = getDoctorSessionId();
+    const staffSession = await getSession().catch(() => null);
+    const isAuthorized =
+      sessionDoctorId === doctorId ||
+      (staffSession && ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(staffSession.role));
+
+    if (!isAuthorized) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const appointments = await db.appointment.findMany({

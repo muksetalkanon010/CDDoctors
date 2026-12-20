@@ -12,6 +12,7 @@ export default function Footer() {
   const isDoctorPortal = pathname === '/doctor' || pathname.startsWith('/doctor/');
   const isAdminPortal = pathname === '/admin' || pathname.startsWith('/admin/');
   const isHospitalPortal = pathname === '/hospital' || pathname.startsWith('/hospital/');
+  const isTvRoute = pathname === '/tv' || pathname.startsWith('/tv/') || pathname.includes('/tv-display');
   const isDoctorDetailPage = pathname.startsWith('/doctors/') && pathname !== '/doctors';
   const isAuthPage = 
     pathname === '/login' || 
@@ -19,7 +20,7 @@ export default function Footer() {
     pathname === '/register' || 
     pathname.startsWith('/register/');
 
-  if (isAdminPortal || isDoctorPortal || isHospitalPortal || isAuthPage || isDoctorDetailPage) {
+  if (isAdminPortal || isDoctorPortal || isHospitalPortal || isTvRoute || isAuthPage || isDoctorDetailPage) {
     return null;
   }
   return (

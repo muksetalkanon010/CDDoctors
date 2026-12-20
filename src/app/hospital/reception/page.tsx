@@ -1,14 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
-import dynamic from 'next/dynamic';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
-
-const PosThermalTokenModal = dynamic(() => import('@/components/PosThermalTokenModal'), {
-  ssr: false,
-});
+import PosThermalTokenModal from '@/components/PosThermalTokenModal';
 import { 
   Building2, 
   Users, 
@@ -123,22 +119,17 @@ function HospitalReceptionContent() {
   const [bookingDoctorId, setBookingDoctorId] = useState<string>('');
   const [bookingPatientName, setBookingPatientName] = useState('');
   const [bookingPatientPhone, setBookingPatientPhone] = useState('');
-  const [bookingPatientAge, setBookingPatientAge] = useState('32');
-  const [bookingPatientGender, setBookingPatientGender] = useState('Male');
+  const [bookingPatientAge, setBookingPatientAge] = useState('');
+  const [bookingPatientGender, setBookingPatientGender] = useState('');
   const [isDoctorDropdownOpen, setIsDoctorDropdownOpen] = useState(false);
-  const [isGenderDropdownOpen, setIsGenderDropdownOpen] = useState(false);
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const doctorDropdownRef = useRef<HTMLDivElement>(null);
-  const genderDropdownRef = useRef<HTMLDivElement>(null);
   const statusDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (doctorDropdownRef.current && !doctorDropdownRef.current.contains(e.target as Node)) {
         setIsDoctorDropdownOpen(false);
-      }
-      if (genderDropdownRef.current && !genderDropdownRef.current.contains(e.target as Node)) {
-        setIsGenderDropdownOpen(false);
       }
       if (statusDropdownRef.current && !statusDropdownRef.current.contains(e.target as Node)) {
         setIsStatusDropdownOpen(false);
@@ -342,6 +333,8 @@ function HospitalReceptionContent() {
 
       setBookingPatientName('');
       setBookingPatientPhone('');
+      setBookingPatientAge('');
+      setBookingPatientGender('');
       setBookingSuccess('');
       setShowBookingModal(false);
       fetchQueue();
@@ -1420,7 +1413,6 @@ function HospitalReceptionContent() {
                         type="button"
                         onClick={() => {
                           setIsDoctorDropdownOpen((prev) => !prev);
-                          setIsGenderDropdownOpen(false);
                         }}
                         className={`w-full flex items-center justify-between gap-2 py-2.5 px-3.5 rounded-2xl border text-left text-xs font-bold transition-all duration-200 cursor-pointer ${
                           isDoctorDropdownOpen
@@ -1535,70 +1527,37 @@ function HospitalReceptionContent() {
                   </label>
                   <input
                     type="number"
-                    placeholder="30"
+                    placeholder="Age"
                     value={bookingPatientAge}
                     onChange={(e) => setBookingPatientAge(e.target.value)}
-                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
+                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-medium focus:bg-white focus:outline-none focus:border-sky-500 transition-colors"
                   />
                 </div>
-                <div className="relative" ref={genderDropdownRef}>
+                <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Gender
                   </label>
                   <button
                     type="button"
                     onClick={() => {
-                      setIsGenderDropdownOpen((prev) => !prev);
                       setIsDoctorDropdownOpen(false);
+                      setBookingPatientGender((prev) =>
+                        prev === '' ? 'Male' : prev === 'Male' ? 'Female' : 'Male'
+                      );
                     }}
-                    className={`w-full flex items-center justify-between gap-2 py-2.5 px-3.5 rounded-2xl border text-xs font-bold transition-all duration-200 cursor-pointer ${
-                      isGenderDropdownOpen
-                        ? 'bg-white border-sky-500 ring-2 ring-sky-500/20 text-slate-900'
-                        : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-900'
+                    className={`w-full flex items-center justify-between gap-2 py-2.5 px-3.5 rounded-2xl border text-xs font-bold transition-all duration-200 cursor-pointer active:scale-[0.98] ${
+                      bookingPatientGender
+                        ? 'bg-sky-50/70 border-sky-400 text-sky-900'
+                        : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-400 font-medium'
                     }`}
                   >
-                    <span>{bookingPatientGender}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                        isGenderDropdownOpen ? 'rotate-180 text-sky-600' : 'text-slate-400'
-                      }`}
-                    />
+                    <span>{bookingPatientGender || 'Select'}</span>
+                    {bookingPatientGender && (
+                      <span className="text-[10px] font-semibold text-sky-600">
+                        {bookingPatientGender === 'Male' ? 'Tap → Female' : 'Tap → Male'}
+                      </span>
+                    )}
                   </button>
-
-                  {/* Smooth Expand / Minimize Popover */}
-                  <div
-                    className={`absolute left-0 right-0 top-full mt-1.5 z-50 grid transition-all duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] origin-top ${
-                      isGenderDropdownOpen
-                        ? 'grid-rows-[1fr] opacity-100 translate-y-0 scale-100 pointer-events-auto'
-                        : 'grid-rows-[0fr] opacity-0 -translate-y-1.5 scale-[0.98] pointer-events-none'
-                    }`}
-                  >
-                    <div className="overflow-hidden rounded-2xl bg-white border border-slate-200/90 shadow-xl">
-                      <div className="p-1.5 space-y-0.5">
-                        {['Male', 'Female', 'Child', 'Other'].map((g) => {
-                          const isSelected = bookingPatientGender === g;
-                          return (
-                            <button
-                              key={g}
-                              type="button"
-                              onClick={() => {
-                                setBookingPatientGender(g);
-                                setIsGenderDropdownOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-bold transition-colors cursor-pointer ${
-                                isSelected
-                                  ? 'bg-sky-600 text-white shadow-xs'
-                                  : 'text-slate-700 hover:bg-sky-50 hover:text-sky-900'
-                              }`}
-                            >
-                              <span>{g}</span>
-                              {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-white" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
                 </div>
               </div>
 

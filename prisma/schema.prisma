@@ -715,5 +715,43 @@ model Ambulance {
   @@index([type])
 }
 
+model TvDisplayScreen {
+  id               String    @id @default(uuid())
+  pairingCode      String    @unique
+  deviceToken      String    @unique
+  status           String    @default("PENDING") // PENDING | PAIRED | REVOKED
+  hospitalId       String?
+  doctorId         String?   // If set, TV is locked to a single doctor's fullscreen view
+  visibleDoctorIds String?   // Optional JSON array of up to 6 doctor IDs for grid view
+  tickerText       String?   // Optional per-TV scrolling ad/notice text (null = global hospital noticeText)
+  screenName       String    @default("Lobby TV")
+  pairedAt         DateTime?
+  lastSeenAt       DateTime  @default(now())
+  expiresAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([hospitalId, status])
+  @@index([pairingCode])
+  @@index([deviceToken])
+}
+
+model TvAdTicker {
+  id               String   @id @default(uuid())
+  text             String
+  scope            String   @default("GLOBAL") // GLOBAL | DIVISION | DISTRICT | HOSPITAL
+  targetDivision   String?
+  targetDistrict   String?
+  targetHospitalId String?
+  isActive         Boolean  @default(true)
+  orderIndex       Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([scope, isActive])
+  @@index([targetDistrict])
+  @@index([targetHospitalId])
+}
+
 
 

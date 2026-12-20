@@ -188,6 +188,7 @@ export default function AiAssistantChat() {
   const isDoctorPortal = pathname === '/doctor' || pathname.startsWith('/doctor/');
   const isAdminPortal = pathname === '/admin' || pathname.startsWith('/admin/');
   const isHospitalPortal = pathname === '/hospital' || pathname.startsWith('/hospital/');
+  const isTvRoute = pathname === '/tv' || pathname.startsWith('/tv/') || pathname.includes('/tv-display');
   const isAuthPage = 
     pathname === '/login' || 
     pathname.startsWith('/login/') || 
@@ -203,7 +204,7 @@ export default function AiAssistantChat() {
     }
   }, [pathname, isHomepage]);
 
-  if (isAdminPortal || isDoctorPortal || isHospitalPortal || isAuthPage) {
+  if (isAdminPortal || isDoctorPortal || isHospitalPortal || isTvRoute || isAuthPage) {
     return null;
   }
 

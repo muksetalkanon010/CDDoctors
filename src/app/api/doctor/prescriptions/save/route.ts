@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { getDoctorSessionId, getSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,16 @@ export async function POST(request: NextRequest) {
 
     if (!doctorId) {
       return NextResponse.json({ error: 'Doctor ID is required' }, { status: 400 });
+    }
+
+    const sessionDoctorId = getDoctorSessionId();
+    const adminSession = await getSession().catch(() => null);
+    const isAuthorized =
+      sessionDoctorId === doctorId ||
+      (adminSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(adminSession.role));
+
+    if (!isAuthorized) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     if (!patientName || !patientPhone) {
