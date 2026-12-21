@@ -15,11 +15,16 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Full name is required' }, { status: 400 });
     }
 
+    const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+    const isSyntheticEmail = (val: string | null | undefined) =>
+      typeof val === 'string' &&
+      /^\+?\d+@(cddoctors\.com|siri-doctor\.com|healthbd\.local)$/i.test(val.trim());
+
     const updatedUser = await db.user.update({
       where: { id: session.userId },
       data: {
         name: name.trim(),
-        email: email ? email.trim() : undefined,
+        email: trimmedEmail && !isSyntheticEmail(trimmedEmail) ? trimmedEmail : undefined,
         phone: phone ? phone.trim() : undefined,
         district: district ? district.trim() : undefined,
       },
@@ -31,7 +36,7 @@ export async function PUT(request: Request) {
       user: {
         id: updatedUser.id,
         name: updatedUser.name,
-        email: updatedUser.email,
+        email: isSyntheticEmail(updatedUser.email) ? null : updatedUser.email,
         phone: updatedUser.phone,
         district: updatedUser.district || 'চুয়াডাঙ্গা',
       },

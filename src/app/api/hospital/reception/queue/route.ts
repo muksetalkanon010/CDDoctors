@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { createAppointmentNotification } from '@/lib/notifications';
+import { getDoctorSessionId, getSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -404,6 +405,16 @@ export async function GET(request: Request) {
 // POST: Rapid Walk-in or Phone Booking for any doctor
 export async function POST(request: Request) {
   try {
+    const doctorSessionId = getDoctorSessionId();
+    const userSession = doctorSessionId ? null : await getSession();
+    const isStaff = Boolean(
+      userSession &&
+        ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role)
+    );
+    if (!doctorSessionId && !isStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
       hospitalId,
@@ -572,6 +583,16 @@ export async function POST(request: Request) {
 // PATCH: Update Appointment Queue Status (CALLING, IN_CONSULTATION, COMPLETED, SKIPPED, CANCELLED)
 export async function PATCH(request: Request) {
   try {
+    const doctorSessionId = getDoctorSessionId();
+    const userSession = doctorSessionId ? null : await getSession();
+    const isStaff = Boolean(
+      userSession &&
+        ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role)
+    );
+    if (!doctorSessionId && !isStaff) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { appointmentId, queueStatus } = body;
 

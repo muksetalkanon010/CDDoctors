@@ -21,6 +21,7 @@ model User {
   phoneVerified Boolean     @default(false)
   passwordHash  String
   role          String      @default("PATIENT")
+  isBlocked     Boolean     @default(false)
   district      String?     @default("চুয়াডাঙ্গা")
   hospitalId    String?
   hospital      Hospital?   @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
@@ -757,6 +758,25 @@ model TvAdTicker {
   @@index([scope, isActive])
   @@index([targetDistrict])
   @@index([targetHospitalId])
+}
+
+model HeroSlide {
+  id             String   @id @default(uuid())
+  category       String   @default("CD DOCTORS")
+  headlineWhite  String
+  headlineCyan   String
+  description    String
+  ctaText        String   @default("বিস্তারিত দেখুন")
+  ctaHref        String   @default("/doctors")
+  bgImage        String
+  theme          String   @default("SKY") // SKY | ROSE | EMERALD
+  objectPosition String   @default("center center")
+  isActive       Boolean  @default(true)
+  orderIndex     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([isActive, orderIndex])
 }
 
 

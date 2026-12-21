@@ -9,26 +9,35 @@ interface PatientSignupBannerProps {
 }
 
 export default function PatientSignupBanner({ initialSession }: PatientSignupBannerProps) {
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(Boolean(initialSession));
+  const [authStatus, setAuthStatus] = useState<'checking' | 'logged_in' | 'logged_out'>(
+    initialSession ? 'logged_in' : 'checking'
+  );
 
   useEffect(() => {
-    // Verify client-side auth state
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.user) {
-          setIsLoggedIn(true);
-        } else {
-          setIsLoggedIn(false);
-        }
-      })
-      .catch(() => {
-        // keep fallback
-      });
+    let active = true;
+
+    const verifyAuth = () => {
+      fetch('/api/auth/me', { cache: 'no-store', credentials: 'include' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data) return;
+          setAuthStatus(data.user ? 'logged_in' : 'logged_out');
+        })
+        .catch(() => {
+          // Keep hidden on transient network errors so logged-in users never see signup CTA
+        });
+    };
+
+    verifyAuth();
+    window.addEventListener('focus', verifyAuth);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', verifyAuth);
+    };
   }, []);
 
-  // If user is already logged in, do not render this registration CTA banner
-  if (isLoggedIn) {
+  // Only render the registration CTA banner when confirmed logged out
+  if (authStatus !== 'logged_out') {
     return null;
   }
 

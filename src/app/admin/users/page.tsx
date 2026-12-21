@@ -18,7 +18,9 @@ import {
   X,
   Lock,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Ban,
+  Trash2
 } from 'lucide-react';
 import AdminChangePasswordModal from '@/components/admin/AdminChangePasswordModal';
 import AdminDropdown from '@/components/admin/AdminDropdown';
@@ -29,6 +31,7 @@ interface UserRecord {
   email: string;
   phone?: string;
   role: string;
+  isBlocked?: boolean;
   createdAt: string;
   hospital?: {
     id: string;
@@ -56,6 +59,12 @@ export default function AdminUsersPage() {
   const [newAdminRole, setNewAdminRole] = useState<'SUPER_ADMIN' | 'OWNER_ADMIN'>('SUPER_ADMIN');
   const [addAdminLoading, setAddAdminLoading] = useState(false);
   const [addAdminError, setAddAdminError] = useState('');
+
+  // Block / Delete states
+  const [togglingBlockId, setTogglingBlockId] = useState<string | null>(null);
+  const [deleteTargetUser, setDeleteTargetUser] = useState<UserRecord | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+  const [errorBanner, setErrorBanner] = useState('');
 
   const fetchUsers = async () => {
     try {
@@ -109,6 +118,56 @@ export default function AdminUsersPage() {
       setAddAdminError('Network error while creating admin.');
     } finally {
       setAddAdminLoading(false);
+    }
+  };
+
+  const handleToggleBlock = async (user: UserRecord) => {
+    setErrorBanner('');
+    setFeedback('');
+    setTogglingBlockId(user.id);
+    try {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isBlocked: !user.isBlocked }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorBanner(data.error || 'Failed to update user status.');
+        return;
+      }
+      setUsers((prev) =>
+        prev.map((u) => (u.id === user.id ? { ...u, isBlocked: !user.isBlocked } : u))
+      );
+      setFeedback(data.message || 'User status updated.');
+    } catch {
+      setErrorBanner('Network error while updating user status.');
+    } finally {
+      setTogglingBlockId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTargetUser) return;
+    setErrorBanner('');
+    setFeedback('');
+    setDeletingUser(true);
+    try {
+      const res = await fetch(`/api/admin/users/${deleteTargetUser.id}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorBanner(data.error || 'Failed to delete user.');
+        return;
+      }
+      setUsers((prev) => prev.filter((u) => u.id !== deleteTargetUser.id));
+      setFeedback(data.message || 'User deleted permanently.');
+      setDeleteTargetUser(null);
+    } catch {
+      setErrorBanner('Network error while deleting user.');
+    } finally {
+      setDeletingUser(false);
     }
   };
 
@@ -216,6 +275,22 @@ export default function AdminUsersPage() {
         </div>
       )}
 
+      {errorBanner && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{errorBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorBanner('')}
+            className="text-rose-600 hover:text-rose-900 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* STATS OVERVIEW CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-1">
@@ -302,7 +377,7 @@ export default function AdminUsersPage() {
                 <th className="px-6 py-4">Role Badge</th>
                 <th className="px-6 py-4">Associated Hospital</th>
                 <th className="px-6 py-4">Registration Date</th>
-                <th className="px-6 py-4 text-right">Security</th>
+                <th className="px-6 py-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
@@ -320,9 +395,24 @@ export default function AdminUsersPage() {
                 </tr>
               ) : (
                 filteredUsers.map((user) => (
-                  <tr key={user.id} className="hover:bg-sky-50/40 transition-colors">
+                  <tr
+                    key={user.id}
+                    className={`transition-colors ${
+                      user.isBlocked ? 'bg-rose-50/35 hover:bg-rose-50/60' : 'hover:bg-sky-50/40'
+                    }`}
+                  >
                     <td className="px-6 py-4 font-extrabold text-nuvicaNavy-900 text-sm">
-                      {user.name}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={user.isBlocked ? 'line-through text-slate-400' : ''}>
+                          {user.name}
+                        </span>
+                        {user.isBlocked && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-black uppercase tracking-wide">
+                            <Ban className="w-2.5 h-2.5" />
+                            Blocked
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-6 py-4 text-slate-700 font-bold">
                       <div className="flex items-center gap-1.5">
@@ -360,19 +450,57 @@ export default function AdminUsersPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      {(user.role === 'SUPER_ADMIN' || user.role === 'OWNER_ADMIN') && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetTargetUser({ id: user.id, name: user.name, email: user.email });
-                            setPasswordModalOpen(true);
-                          }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-700 text-[11px] font-bold transition cursor-pointer"
-                        >
-                          <KeyRound className="w-3 h-3" />
-                          <span>Reset Password</span>
-                        </button>
-                      )}
+                      <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                        {(user.role === 'SUPER_ADMIN' || user.role === 'OWNER_ADMIN') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTargetUser({ id: user.id, name: user.name, email: user.email });
+                              setPasswordModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-700 text-[11px] font-bold transition cursor-pointer"
+                          >
+                            <KeyRound className="w-3 h-3" />
+                            <span>Reset Password</span>
+                          </button>
+                        )}
+
+                        {user.role !== 'SUPER_ADMIN' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={togglingBlockId === user.id}
+                              onClick={() => handleToggleBlock(user)}
+                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${
+                                user.isBlocked
+                                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80'
+                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80'
+                              }`}
+                            >
+                              {user.isBlocked ? (
+                                <>
+                                  <ShieldCheck className="w-3 h-3" />
+                                  <span>{togglingBlockId === user.id ? 'Updating...' : 'Unblock'}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="w-3 h-3" />
+                                  <span>{togglingBlockId === user.id ? 'Updating...' : 'Block'}</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTargetUser(user)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-[11px] font-bold transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Delete</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -514,6 +642,52 @@ export default function AdminUsersPage() {
         targetUser={resetTargetUser}
         onSuccess={(msg) => setFeedback(msg)}
       />
+
+      {/* Delete User Confirmation Modal */}
+      {deleteTargetUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+          onClick={() => !deletingUser && setDeleteTargetUser(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-black text-slate-900">Delete User Account</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Are you sure you want to permanently delete{' '}
+                  <span className="font-black text-slate-900">{deleteTargetUser.name}</span>? This
+                  action cannot be undone and removes their saved medicine schedules and vault items.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deletingUser}
+                onClick={() => setDeleteTargetUser(null)}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingUser}
+                onClick={handleConfirmDelete}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-md shadow-rose-600/25 transition cursor-pointer disabled:opacity-60"
+              >
+                {deletingUser ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

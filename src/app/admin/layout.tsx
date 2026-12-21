@@ -22,7 +22,8 @@ import {
   KeyRound,
   Bell,
   Truck,
-  Tv
+  Tv,
+  Images
 } from 'lucide-react';
 import AdminChangePasswordModal from '@/components/admin/AdminChangePasswordModal';
 
@@ -33,9 +34,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const authCheckedRef = useRef(false);
 
   useEffect(() => {
-    if (pathname === '/admin/login' || authCheckedRef.current) return;
+    if (pathname === '/admin/login') {
+      authCheckedRef.current = false;
+      return;
+    }
+    if (authCheckedRef.current) return;
     authCheckedRef.current = true;
-    fetch('/api/auth/me')
+    fetch('/api/auth/me', { cache: 'no-store', credentials: 'include' })
       .then((r) => r.json())
       .then((data) => {
         const role = data?.user?.role;
@@ -58,6 +63,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       '/admin/patients',
       '/admin/users',
       '/admin/locations',
+      '/admin/hero-slider',
       '/admin/tv-ads',
       '/admin/notifications',
     ];
@@ -76,6 +82,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       '/admin/appointments': ['/api/admin/appointments', '/api/admin/hospitals'],
       '/admin/patients': ['/api/admin/appointments'],
       '/admin/locations': ['/api/admin/locations'],
+      '/admin/hero-slider': ['/api/admin/hero-slides'],
       '/admin/tv-ads': ['/api/admin/tv-ads', '/api/admin/hospitals'],
       '/admin/users': ['/api/admin/users'],
       '/admin/notifications': ['/api/admin/notifications'],
@@ -116,6 +123,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     {
       groupTitle: 'SYSTEM & AUDIT',
       items: [
+        { name: 'Hero Slider', href: '/admin/hero-slider', icon: Images },
         { name: 'TV Display Ads', href: '/admin/tv-ads', icon: Tv },
         { name: 'Notifications', href: '/admin/notifications', icon: Bell },
         { name: 'Emergency Helplines', href: '/admin/emergency', icon: ShieldAlert },

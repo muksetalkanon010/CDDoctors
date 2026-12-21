@@ -77,6 +77,10 @@ export default function SimpleMedicineSchedulePage() {
   const [notifPermission, setNotifPermission] = useState<string>('default');
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [enablingPush, setEnablingPush] = useState(false);
+  const [reminderFeedback, setReminderFeedback] = useState<{
+    type: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
   const [activeMissedReminders, setActiveMissedReminders] = useState<
     { scheduleId: string; medicineName: string; dosage: string; time: string; elapsed: number }[]
   >([]);
@@ -117,35 +121,94 @@ export default function SimpleMedicineSchedulePage() {
   };
 
   const handleEnableReminders = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (typeof window === 'undefined') return;
     setEnablingPush(true);
+    setReminderFeedback(null);
+
     try {
+      if (!('Notification' in window)) {
+        try {
+          localStorage.setItem('cd_in_app_reminders', '1');
+        } catch {}
+        playChimeSound();
+        setReminderFeedback({
+          type: 'info',
+          text: 'এই ব্রাউজারে সরাসরি সিস্টেম নোটিফিকেশন সাপোর্ট নেই (HTTPS/Chrome বা হোম-স্ক্রিন PWA প্রয়োজন)। তবে অ্যাপ খোলা থাকলে সাউন্ড ও ইন-অ্যাপ রিমাইন্ডার চালু থাকবে।',
+        });
+        return;
+      }
+
+      if (Notification.permission === 'denied') {
+        setNotifPermission('denied');
+        setReminderFeedback({
+          type: 'error',
+          text: 'ব্রাউজারে নোটিফিকেশন ব্লক করা আছে। অনুগ্রহ করে ব্রাউজারের সাইট সেটিংস থেকে Notifications "Allow" করে আবার ক্লিক করুন।',
+        });
+        return;
+      }
+
       const perm = await Notification.requestPermission();
       setNotifPermission(perm);
 
-      if (perm === 'granted' && 'serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.register('/sw.js');
-        await navigator.serviceWorker.ready;
+      if (perm === 'granted') {
+        let subscribed = false;
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.register('/sw.js');
+            await navigator.serviceWorker.ready;
 
-        const keyRes = await fetch('/api/patient/push-subscribe');
-        const keyData = await keyRes.json();
+            const keyRes = await fetch('/api/patient/push-subscribe');
+            const keyData = await keyRes.json();
 
-        if (keyData.configured && keyData.publicKey) {
-          const subscription = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
-          });
-          await fetch('/api/patient/push-subscribe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ subscription }),
-          });
-          setPushSubscribed(true);
+            if (keyData.configured && keyData.publicKey) {
+              const subscription = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+              });
+              await fetch('/api/patient/push-subscribe', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ subscription }),
+              });
+              subscribed = true;
+              setPushSubscribed(true);
+            }
+          } catch (swErr) {
+            console.warn('Service worker push registration skipped:', swErr);
+          }
         }
+
         playChimeSound();
+        try {
+          new Notification('CD Doctors — মেডিসিন রিমাইন্ডার চালু হয়েছে', {
+            body: 'ঔষধ সেবনের সময় হলে আপনি নিয়মিত রিমাইন্ডার নোটিফিকেশন পাবেন।',
+            icon: '/logo.png',
+          });
+        } catch {}
+
+        setReminderFeedback({
+          type: 'success',
+          text: subscribed
+            ? 'ফোনে Web Push ও অটোমেটিক রিমাইন্ডার সফলভাবে চালু হয়েছে!'
+            : 'নোটিফিকেশন রিমাইন্ডার সফলভাবে চালু হয়েছে!',
+        });
+      } else if (perm === 'denied') {
+        setReminderFeedback({
+          type: 'error',
+          text: 'নোটিফিকেশন পারমিশন দেওয়া হয়নি। সাইট সেটিংস থেকে Notifications "Allow" করুন।',
+        });
+      } else {
+        setReminderFeedback({
+          type: 'info',
+          text: 'রিমাইন্ডার চালু করতে ব্রাউজারের পপ-আপ থেকে "Allow" নির্বাচন করুন।',
+        });
       }
     } catch (err) {
       console.error('Failed to enable phone reminders:', err);
+      setReminderFeedback({
+        type: 'error',
+        text: 'রিমাইন্ডার চালু করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      });
     } finally {
       setEnablingPush(false);
     }
@@ -543,38 +606,54 @@ export default function SimpleMedicineSchedulePage() {
         )}
 
         {/* Phone Notification / Web Push Activation Card */}
-        {notifPermission !== 'granted' ? (
-          <div className="bg-sky-50/90 border border-sky-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
-                <Bell className="w-4 h-4" />
+        <div className="space-y-2">
+          {notifPermission !== 'granted' ? (
+            <div className="bg-sky-50/90 border border-sky-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-black text-slate-900">ফোনে অটোমেটিক রিমাইন্ডার চালু করুন</p>
+                  <p className="text-[11px] text-slate-600">
+                    ঔষধ খেতে ভুলে গেলে প্রতি ১৫ মিনিট পরপর আপনার ফোনে নোটিফিকেশন যাবে।
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-black text-slate-900">ফোনে অটোমেটিক রিমাইন্ডার চালু করুন</p>
-                <p className="text-[11px] text-slate-600">
-                  ঔষধ খেতে ভুলে গেলে প্রতি ১৫ মিনিট পরপর আপনার ফোনে নোটিফিকেশন যাবে।
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={handleEnableReminders}
+                disabled={enablingPush}
+                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shrink-0 cursor-pointer active:scale-95 transition-all disabled:opacity-60"
+              >
+                {enablingPush ? 'চালু হচ্ছে...' : 'রিমাইন্ডার চালু করুন'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleEnableReminders}
-              disabled={enablingPush}
-              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shrink-0 cursor-pointer disabled:opacity-60"
-            >
-              {enablingPush ? 'চালু হচ্ছে...' : 'রিমাইন্ডার চালু করুন'}
-            </button>
-          </div>
-        ) : (
-          <div className="px-4 py-2.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex items-center justify-between text-xs">
-            <span className="font-bold text-emerald-800 flex items-center gap-2">
-              <BellRing className="w-4 h-4 text-emerald-600" />
-              <span>
-                ফোনে অটো রিমাইন্ডার সক্রিয় আছে {pushSubscribed ? '(Web Push যুক্ত)' : '(প্রতি ১৫ মিনিট রিপিট)'}
+          ) : (
+            <div className="px-4 py-2.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex items-center justify-between text-xs">
+              <span className="font-bold text-emerald-800 flex items-center gap-2">
+                <BellRing className="w-4 h-4 text-emerald-600" />
+                <span>
+                  ফোনে অটো রিমাইন্ডার সক্রিয় আছে {pushSubscribed ? '(Web Push যুক্ত)' : '(প্রতি ১৫ মিনিট রিপিট)'}
+                </span>
               </span>
-            </span>
-          </div>
-        )}
+            </div>
+          )}
+
+          {reminderFeedback && (
+            <div
+              className={`px-4 py-2.5 rounded-2xl text-xs font-bold border ${
+                reminderFeedback.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : reminderFeedback.type === 'error'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
+              }`}
+            >
+              {reminderFeedback.text}
+            </div>
+          )}
+        </div>
 
         {/* ========================================================================= */}
         {/* 🌟 2. THREE INTUITIVE TIME CARDS (সকাল | দুপুর | রাত) */}

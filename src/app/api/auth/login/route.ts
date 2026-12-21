@@ -87,6 +87,13 @@ export async function POST(request: Request) {
       }
     }
 
+    if (user.isBlocked) {
+      return NextResponse.json(
+        { error: 'আপনার একাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে। সহায়তার জন্য সাপোর্টে যোগাযোগ করুন।' },
+        { status: 403 }
+      );
+    }
+
     // Check hospital status if user is a Hospital Admin
     if (user.hospitalId && user.hospital) {
       if (user.hospital.status === 'SUSPENDED') {

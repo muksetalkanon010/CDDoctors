@@ -1,17 +1,16 @@
-import { Metadata } from 'next';
+import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'জরুরি রক্তদাতা খুঁজুন ও রক্তদান করুন | ৬৪ জেলা ব্লাড ডিরেক্টরি - CD Doctors',
-  description: 'বাংলাদেশের যেকোনো জেলায় A+, B+, AB+, O+ সহ সকল গ্রুপের জরুরি রক্তের প্রয়োজনে তাৎক্ষণিক রক্তদাতা খুঁজুন এবং স্বেচ্ছায় রক্তদান করতে ফ্রিতে রেজিস্ট্রেশন করুন।',
-  keywords: [
-    'রক্তদাতা বাংলাদেশ',
-    'জরুরি রক্ত চুয়াডাঙ্গা ঢাকা খুলনা রাজশাহী',
-    'ব্লাড ডোনার ডিরেক্টরি',
-    'Blood Donor Bangladesh',
-    'Emergency Blood BD',
-  ],
-  alternates: {
-    canonical: 'https://www.cddoctors.online/blood',
+  title: 'Blood Donor Network',
+  description:
+    'Find verified blood donors across all 64 districts of Bangladesh in seconds, or register as a voluntary donor to save lives.',
+  openGraph: {
+    title: 'Blood Donor Network — CD Doctors',
+    description:
+      'Connect directly with verified voluntary blood donors across Bangladesh. Search by blood group and district in seconds.',
+    url: 'https://www.cddoctors.online/blood',
+    siteName: 'CD Doctors',
+    type: 'website',
   },
 };
 

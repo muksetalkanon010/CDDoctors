@@ -150,6 +150,18 @@ export default function Navbar() {
     }
   };
 
+  const desktopNavLinks = [
+    { name: 'হোম', href: '/', icon: Home },
+    { name: 'হাসপাতাল', href: '/hospitals', icon: Building2 },
+    { name: 'ডাক্তার', href: '/doctors', icon: Stethoscope },
+    { name: 'সিরিয়াল ট্র্যাকার', href: '/serial-tracker', icon: Activity },
+    { name: 'মেডিসিন রুটিন', href: '/patient/med-schedule', icon: Pill },
+    { name: 'হেলথ হিস্ট্রি', href: '/patient/vault', icon: ShieldCheck },
+    { name: 'রক্তদান', href: '/blood', icon: Droplet },
+    { name: 'অ্যাম্বুলেন্স', href: '/emergency', icon: Siren },
+    { name: 'স্বাস্থ্যবার্তা', href: '/health-tips', icon: Sparkles },
+  ];
+
   const navLinks = [
     { name: 'হোম', href: '/', icon: Home },
     { name: 'টেলিমেডিসিন', href: '/telemedicine', icon: Video },
@@ -367,7 +379,7 @@ export default function Navbar() {
             {/* Navigation Links */}
             <div className="flex items-center gap-3">
               <nav className="flex items-center gap-1.5">
-                {navLinks.map((link) => {
+                {desktopNavLinks.map((link) => {
                   const isActive = pathname === link.href;
                   return (
                     <Link

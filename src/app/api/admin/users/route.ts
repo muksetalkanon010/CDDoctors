@@ -15,6 +15,7 @@ export async function GET() {
         email: true,
         phone: true,
         role: true,
+        isBlocked: true,
         createdAt: true,
         updatedAt: true,
         hospital: {
@@ -90,6 +91,7 @@ export async function POST(request: Request) {
         email: true,
         phone: true,
         role: true,
+        isBlocked: true,
         createdAt: true,
         updatedAt: true,
       },

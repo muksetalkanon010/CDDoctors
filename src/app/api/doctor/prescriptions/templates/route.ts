@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { DEFAULT_DISEASE_TEMPLATES } from '@/lib/medicineDatabase';
+import { getDoctorSessionId, getSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,11 +44,24 @@ export async function GET(request: NextRequest) {
 // POST: Save a new custom template
 export async function POST(request: NextRequest) {
   try {
+    const doctorSessionId = getDoctorSessionId();
+    const userSession = doctorSessionId ? null : await getSession();
+    const isAdmin = Boolean(
+      userSession && ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN'].includes(userSession.role)
+    );
+    if (!doctorSessionId && !isAdmin) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { doctorId, title, specialty, complaints, diagnosis, tests, medicines, advice } = body;
 
     if (!doctorId || !title) {
       return NextResponse.json({ error: 'Doctor ID and template title are required' }, { status: 400 });
+    }
+
+    if (doctorSessionId && doctorSessionId !== doctorId && !isAdmin) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const createdTemplate = await (db as any).prescriptionTemplate.create({

@@ -5,7 +5,7 @@ import { FALLBACK_DOCTORS, FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 export const getCachedHomeData = unstable_cache(
   async () => {
     try {
-      const [hospitals, doctors, dCount, bCount] = await Promise.all([
+      const [hospitals, doctors, dCount, bCount, heroSlides] = await Promise.all([
         db.hospital.findMany({
           where: {
             status: { in: ['ACTIVE', 'APPROVED'] },
@@ -83,6 +83,12 @@ export const getCachedHomeData = unstable_cache(
         }),
         db.doctor.count(),
         db.bloodDonor.count({ where: { status: 'approved' } }),
+        (db as any).heroSlide
+          .findMany({
+            where: { isActive: true },
+            orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
+          })
+          .catch(() => []),
       ]);
 
       const registeredHospitals = (hospitals || []).map((h: any) => {
@@ -107,6 +113,7 @@ export const getCachedHomeData = unstable_cache(
         registeredDoctors,
         doctorCount: dCount,
         bloodDonorCount: bCount,
+        heroSlides: heroSlides || [],
       };
     } catch (err) {
       console.error('Error fetching cached homepage data:', err);
@@ -115,6 +122,7 @@ export const getCachedHomeData = unstable_cache(
         registeredDoctors: FALLBACK_DOCTORS,
         doctorCount: FALLBACK_DOCTORS.length,
         bloodDonorCount: 0,
+        heroSlides: [],
       };
     }
   },

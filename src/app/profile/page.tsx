@@ -36,9 +36,13 @@ export default function EditProfilePage() {
           router.replace('/login?callbackUrl=/profile');
           return;
         }
+        const rawEmail = data.user.email || '';
+        const isSyntheticEmail = /^\+?\d+@(cddoctors\.com|siri-doctor\.com|healthbd\.local)$/i.test(
+          rawEmail.trim()
+        );
         setUser(data.user);
         setName(data.user.name || '');
-        setEmail(data.user.email || '');
+        setEmail(isSyntheticEmail ? '' : rawEmail);
         setPhone(data.user.phone || '');
         setDistrict(data.user.district || 'চুয়াডাঙ্গা');
       })
@@ -157,7 +161,7 @@ export default function EditProfilePage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                required
+                placeholder="example@gmail.com (Optional)"
                 className="w-full px-3.5 py-3 rounded-2xl bg-slate-50/80 focus:bg-white border border-slate-200 focus:border-sky-500 text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none transition"
               />
             </div>

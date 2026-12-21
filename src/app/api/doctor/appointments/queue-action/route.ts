@@ -1,10 +1,26 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { getDoctorSessionId, getSession } from '@/lib/auth';
 
 export async function POST(request: Request) {
   try {
+    const doctorSessionId = getDoctorSessionId();
+    const userSession = doctorSessionId ? null : await getSession();
+    const isHospitalOrAdmin = Boolean(
+      userSession &&
+        ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role)
+    );
+
+    if (!doctorSessionId && !isHospitalOrAdmin) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { action, appointmentId, doctorId, date, chamberName } = body;
+
+    if (doctorSessionId && doctorId && doctorSessionId !== doctorId && !isHospitalOrAdmin) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     if (!action) {
       return NextResponse.json({ error: 'অ্যাকশন টাইপ আবশ্যক।' }, { status: 400 });

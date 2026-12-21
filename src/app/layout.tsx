@@ -51,10 +51,11 @@ const hindSiliguri = Hind_Siliguri({
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.cddoctors.online'),
   title: {
-    default: 'CD Doctors | বাংলাদেশের বিশেষজ্ঞ ডাক্তার, হাসপাতাল ও টেলিমেডিসিন ডিরেক্টরি (৬৪ জেলা)',
+    default: 'CD Doctors — Your Smartest Health Partner',
     template: '%s | CD Doctors',
   },
-  description: 'বাংলাদেশের ৬৪ জেলার শীর্ষ বিশেষজ্ঞ ডাক্তার, প্রাইভেট হাসপাতাল ও ডায়াগনস্টিক সেন্টারের চেম্বার সময়সূচি, ভিজিট ফি ও সিরিয়ালের সরাসরি ফোন নম্বর। অনলাইনে সহজে সিরিয়াল বুকিং ও লাইভ টেলিমেডিসিন পরামর্শ।',
+  description:
+    'Find verified specialist doctors, hospitals, live chamber serials, emergency ambulances, and blood donors across all 64 districts of Bangladesh.',
   keywords: [
     'CD Doctors',
     'ডাক্তার বাংলাদেশ',
@@ -81,8 +82,9 @@ export const metadata: Metadata = {
     canonical: 'https://www.cddoctors.online',
   },
   openGraph: {
-    title: 'CD Doctors | বাংলাদেশের বিশেষজ্ঞ ডাক্তার, হাসপাতাল ও টেলিমেডিসিন ডিরেক্টরি',
-    description: 'সারাদেশের শীর্ষ বিশেষজ্ঞ চিকিৎসকদের চেম্বার শিডিউল, ভিজিট ফি, সরাসরি সিরিয়াল ও ভিডিও কল কনসালটেশন প্ল্যাটফর্ম।',
+    title: 'CD Doctors — Your Smartest Health Partner',
+    description:
+      'Verified specialist doctors, hospitals, live chamber serials, medicine routine & blood donor network across all 64 districts of Bangladesh.',
     url: 'https://www.cddoctors.online',
     siteName: 'CD Doctors',
     locale: 'bn_BD',
@@ -115,7 +117,9 @@ export default function RootLayout({
         <Navbar />
         <main className="flex-1 relative z-10">{children}</main>
         <Footer />
-        <MobileBottomNav />
+        <Suspense fallback={null}>
+          <MobileBottomNav />
+        </Suspense>
         <PushNotificationPrompt />
         <AiAssistantChat />
       </body>

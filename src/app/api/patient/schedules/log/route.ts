@@ -1,11 +1,17 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { getSession } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function POST(req: Request) {
   try {
+    const session = await getSession().catch(() => null);
+    if (!session?.userId) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await req.json().catch(() => null);
 
     if (!body || !body.scheduleId) {
@@ -16,6 +22,14 @@ export async function POST(req: Request) {
     }
 
     const { scheduleId, scheduledTime, status = 'TAKEN', date } = body;
+
+    const scheduleOwner = await (db as any).medicineReminderSchedule
+      .findUnique({ where: { id: scheduleId }, select: { userId: true } })
+      .catch(() => null);
+
+    if (!scheduleOwner || scheduleOwner.userId !== session.userId) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
     const today = date || new Date().toISOString().split('T')[0];
 
     const log = await (db as any).medicineDoseLog.create({

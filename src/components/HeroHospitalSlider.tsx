@@ -26,17 +26,68 @@ interface Hospital {
   };
 }
 
-interface HeroHospitalSliderProps {
-  hospitals?: Hospital[];
+export interface CustomHeroSlide {
+  id: string;
+  category: string;
+  headlineWhite: string;
+  headlineCyan: string;
+  description: string;
+  ctaText: string;
+  ctaHref: string;
+  bgImage: string;
+  theme?: string;
+  objectPosition?: string;
 }
 
-export default function HeroHospitalSlider({ hospitals = [] }: HeroHospitalSliderProps) {
+interface HeroHospitalSliderProps {
+  hospitals?: Hospital[];
+  customSlides?: CustomHeroSlide[];
+}
+
+function getThemeClasses(theme?: string) {
+  if (theme === 'ROSE') {
+    return {
+      accentTextColor: 'text-rose-500',
+      badgeTextColor: 'text-rose-300',
+      badgeBorderColor: 'border-rose-500/30',
+      badgeBgColor: 'bg-rose-950/80',
+      badgeDotColor: 'bg-rose-500',
+      ctaBgColor: 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/30',
+      progressGradient: 'from-rose-400 to-rose-500 shadow-rose-400/50',
+      arrowHoverBgColor: 'hover:bg-rose-500',
+    };
+  }
+  if (theme === 'EMERALD') {
+    return {
+      accentTextColor: 'text-emerald-400',
+      badgeTextColor: 'text-emerald-300',
+      badgeBorderColor: 'border-emerald-400/30',
+      badgeBgColor: 'bg-emerald-950/80',
+      badgeDotColor: 'bg-emerald-400',
+      ctaBgColor: 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30',
+      progressGradient: 'from-emerald-400 to-emerald-500 shadow-emerald-400/50',
+      arrowHoverBgColor: 'hover:bg-emerald-500',
+    };
+  }
+  return {
+    accentTextColor: 'text-sky-400',
+    badgeTextColor: 'text-sky-300',
+    badgeBorderColor: 'border-sky-400/30',
+    badgeBgColor: 'bg-sky-950/80',
+    badgeDotColor: 'bg-sky-400',
+    ctaBgColor: 'bg-sky-600 hover:bg-sky-500 shadow-sky-600/30',
+    progressGradient: 'from-sky-400 to-sky-500 shadow-sky-400/50',
+    arrowHoverBgColor: 'hover:bg-sky-500',
+  };
+}
+
+export default function HeroHospitalSlider({ hospitals = [], customSlides = [] }: HeroHospitalSliderProps) {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [touchEndX, setTouchEndX] = useState<number | null>(null);
 
-  const slides = [
+  const defaultSlides = [
     // SLIDE 01 — CD DOCTORS (BRAND INTRO)
     {
       id: 0,
@@ -147,6 +198,23 @@ export default function HeroHospitalSlider({ hospitals = [] }: HeroHospitalSlide
       arrowHoverBgColor: "hover:bg-rose-600"
     }
   ];
+
+  const slides =
+    customSlides && customSlides.length > 0
+      ? customSlides.map((s) => ({
+          id: s.id,
+          category: s.category || 'CD DOCTORS',
+          headlineWhite: s.headlineWhite,
+          headlineCyan: s.headlineCyan,
+          description: s.description,
+          ctaText: s.ctaText || 'বিস্তারিত দেখুন',
+          ctaHref: s.ctaHref || '/doctors',
+          bgImage: s.bgImage,
+          objectPosition: s.objectPosition || 'center center',
+          mobileObjectPosition: s.objectPosition || 'center center',
+          ...getThemeClasses(s.theme),
+        }))
+      : defaultSlides;
 
   const nextSlide = useCallback(() => {
     setCurrentSlide((prev) => (prev + 1) % slides.length);

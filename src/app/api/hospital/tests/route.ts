@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireHospitalAccess } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -113,6 +114,8 @@ export async function POST(request: Request) {
       );
     }
 
+    await requireHospitalAccess(hospitalId);
+
     const testName = name.trim();
     const baseSlug = testName
       .toLowerCase()
@@ -175,6 +178,12 @@ export async function POST(request: Request) {
       availability,
     });
   } catch (error: any) {
+    if (error?.message === 'UNAUTHORIZED') {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (error?.message === 'FORBIDDEN') {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
     console.error('Error adding diagnostic test:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Server error while adding test.' },
@@ -197,6 +206,8 @@ export async function DELETE(request: Request) {
       );
     }
 
+    await requireHospitalAccess(hospitalId);
+
     await db.testAvailability.deleteMany({
       where: {
         testId,
@@ -209,6 +220,12 @@ export async function DELETE(request: Request) {
       message: 'Test removed successfully.',
     });
   } catch (error: any) {
+    if (error?.message === 'UNAUTHORIZED') {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (error?.message === 'FORBIDDEN') {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
     console.error('Error deleting test availability:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Server error while deleting test.' },

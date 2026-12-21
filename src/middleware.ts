@@ -8,8 +8,13 @@ export function middleware(request: NextRequest) {
   const sessionToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
   const doctorToken = request.cookies.get('cddoctor_session')?.value;
 
-  // 1. Admin routes (except /admin/login)
-  if (pathname.startsWith('/admin') && pathname !== '/admin/login') {
+  // Allow admin login page directly without falling through to patient redirect
+  if (pathname === '/admin/login') {
+    return NextResponse.next();
+  }
+
+  // 1. Admin routes
+  if (pathname.startsWith('/admin')) {
     if (!sessionToken) {
       const loginUrl = new URL('/admin/login', request.url);
       loginUrl.searchParams.set('next', pathname + search);

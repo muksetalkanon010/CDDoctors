@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import SmoothSelectDropdown from '@/components/SmoothSelectDropdown';
 
 interface ExtractedMedicine {
   name: string;
@@ -489,16 +490,16 @@ export default function PrescriptionScannerPage() {
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">খাওয়ার নিয়ম:</label>
-                      <select
+                      <SmoothSelectDropdown
                         value={med.timing}
-                        onChange={(e) => handleUpdateMedicine(idx, 'timing', e.target.value)}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-sky-600"
-                      >
-                        <option value="AFTER_MEAL">খাবারের পরে</option>
-                        <option value="BEFORE_MEAL">খাবারের আগে</option>
-                        <option value="WITH_MEAL">ভরা পেটে</option>
-                        <option value="EMPTY_STOMACH">খালি পেটে</option>
-                      </select>
+                        onChange={(val) => handleUpdateMedicine(idx, 'timing', val)}
+                        options={[
+                          { value: 'AFTER_MEAL', label: 'খাবারের পরে' },
+                          { value: 'BEFORE_MEAL', label: 'খাবারের আগে' },
+                          { value: 'WITH_MEAL', label: 'ভরা পেটে' },
+                          { value: 'EMPTY_STOMACH', label: 'খালি পেটে' },
+                        ]}
+                      />
                     </div>
 
                     <div>

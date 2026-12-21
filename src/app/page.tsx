@@ -17,6 +17,7 @@ export default async function HomePage() {
     registeredDoctors,
     doctorCount,
     bloodDonorCount,
+    heroSlides,
   } = await getCachedHomeData();
 
   return (
@@ -25,7 +26,7 @@ export default async function HomePage() {
       <HomeCategoryGrid />
 
         {/* Interactive Registered Hospitals Hero Slider */}
-        <HeroHospitalSlider hospitals={registeredHospitals} />
+        <HeroHospitalSlider hospitals={registeredHospitals} customSlides={heroSlides} />
 
 
       {/* 1. Specialist Doctors Section (First) */}

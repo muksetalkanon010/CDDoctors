@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
+import { db } from '@/lib/db';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'healthbd-super-secret-key-2026';
 export const AUTH_COOKIE_NAME = 'healthbd_session';
@@ -71,6 +72,17 @@ export async function requireAuth(allowedRoles?: Role[]): Promise<UserSession> {
   const session = await getSession();
   if (!session) {
     throw new Error('UNAUTHORIZED');
+  }
+  try {
+    const dbUser = await db.user.findUnique({
+      where: { id: session.userId },
+      select: { isBlocked: true },
+    });
+    if (dbUser?.isBlocked) {
+      throw new Error('FORBIDDEN');
+    }
+  } catch (err: any) {
+    if (err?.message === 'FORBIDDEN') throw err;
   }
   if (allowedRoles && !allowedRoles.includes(session.role)) {
     throw new Error('FORBIDDEN');
