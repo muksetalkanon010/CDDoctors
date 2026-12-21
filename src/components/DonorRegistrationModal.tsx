@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, 
   Heart, 
@@ -308,20 +309,21 @@ export default function DonorRegistrationModal({
 
   const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div 
       onClick={handleClose}
       data-modal="true"
       role="dialog"
       aria-modal="true"
-      className={`fixed inset-0 z-[99999] w-full h-full flex items-center justify-center p-4 sm:p-6 bg-slate-950/60 backdrop-blur-[2px] font-bengali overflow-y-auto ${
+      className={`fixed inset-0 z-[99999] w-full h-[100dvh] flex items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-[2px] font-bengali overflow-y-auto ${
         isClosing ? 'animate-backdrop-out' : 'animate-backdrop-in'
       }`}
-      style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white rounded-[28px] shadow-[0_20px_60px_-15px_rgba(15,23,42,0.18)] max-w-[540px] w-full border border-slate-100 my-auto transform p-6 sm:p-7 max-h-[92vh] overflow-y-auto ${
+        className={`bg-white rounded-[28px] shadow-[0_20px_60px_-15px_rgba(15,23,42,0.18)] max-w-[540px] w-full border border-slate-100 my-auto transform p-5 sm:p-7 max-h-[90dvh] overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200 ${
           isClosing ? 'animate-modal-spring-out' : 'animate-modal-spring-in'
         }`}
       >
@@ -712,6 +714,7 @@ export default function DonorRegistrationModal({
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

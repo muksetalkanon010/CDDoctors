@@ -158,8 +158,8 @@ export default function AmbulanceDirectoryClientView({
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-xs font-bold border border-rose-500/30">
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+            <div className="inline-flex items-center gap-1.5 text-rose-500 text-xs font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
               ২৪/৭ জরুরি অ্যাম্বুলেন্স সেবা
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">

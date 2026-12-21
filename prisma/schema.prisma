@@ -178,9 +178,14 @@ model Doctor {
   departmentId    String?
   department      Department?      @relation(fields: [departmentId], references: [id])
   name            String
+  nameEn          String?
   slug            String           @unique
   degrees         String
+  degreesBn       String?
   specialization  String
+  specializationEn String?
+  designationBn   String?
+  designationEn   String?
   bmdcNumber      String
   experienceYears Int
   bio             String?
@@ -487,6 +492,7 @@ model EmergencyHelpline {
 
 model BloodDonor {
   id               String    @id @default(uuid())
+  userId           String?
   fullName         String
   phone            String    @unique
   bloodGroup       String    // A+, A-, B+, B-, AB+, AB-, O+, O-

@@ -348,7 +348,7 @@ export default function DoctorsClientView({
         {/* ========================================================================= */}
         {/* 🌟 2. SEARCH & FILTER CARD (Custom Ultra-Smooth Popover Dropdowns) */}
         {/* ========================================================================= */}
-        <div className="bg-white rounded-[28px] p-4 sm:p-6 shadow-xs border border-slate-200/80 space-y-4">
+        <div className="relative z-30 bg-white rounded-[28px] p-4 sm:p-6 shadow-xs border border-slate-200/80 space-y-4">
           
           {/* Top Row: Search Input + Blue Filter Button */}
           <div className="flex items-center gap-2.5 sm:gap-3">
@@ -468,7 +468,7 @@ export default function DoctorsClientView({
         {/* 🩺 DOCTORS GRID OR EMPTY STATE */}
         {/* ========================================================================= */}
         {filteredDoctors.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredDoctors.map((doc) => {
               const availableDayNamesSet = new Set<string>(
                 doc.schedules && doc.schedules.length > 0

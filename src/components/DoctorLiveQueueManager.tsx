@@ -1,33 +1,22 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import PosThermalTokenModal from '@/components/PosThermalTokenModal';
-import { 
-  Users, 
-  Activity, 
-  Volume2, 
-  CheckCircle2, 
-  Clock, 
-  Plus, 
-  Search, 
-  Phone, 
-  AlertCircle, 
-  ChevronRight, 
-  RotateCcw, 
-  Printer, 
-  Building2, 
-  Calendar, 
-  Ticket,
-  UserCheck,
-  Stethoscope,
-  X,
-  Sparkles,
+import {
+  Users,
+  Volume2,
+  CheckCircle2,
+  Plus,
+  Search,
+  Phone,
+  AlertCircle,
+  RotateCcw,
+  Printer,
   RefreshCw,
-  ExternalLink,
   Check,
-  Tv,
-  FileText
+  FileText,
+  X,
 } from 'lucide-react';
 
 interface Props {
@@ -38,63 +27,115 @@ interface Props {
   onStatsUpdate?: () => void;
 }
 
-function toBanglaDigits(str: string | number | null | undefined): string {
-  if (!str && str !== 0) return '';
-  return str.toString().replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[parseInt(d, 10)]);
+function getStatusBadge(status: string) {
+  switch (status) {
+    case 'IN_CONSULTATION':
+      return { label: 'Active', cls: 'bg-sky-100 text-sky-800 border-sky-200' };
+    case 'CALLING':
+      return { label: 'Calling', cls: 'bg-sky-50 text-sky-700 border-sky-200' };
+    case 'COMPLETED':
+      return { label: 'Completed', cls: 'bg-slate-100 text-slate-500 border-slate-200' };
+    case 'SKIPPED':
+      return { label: 'Skipped', cls: 'bg-slate-100 text-slate-500 border-slate-200' };
+    default:
+      return { label: 'Waiting', cls: 'bg-slate-50 text-slate-600 border-slate-200' };
+  }
 }
 
-export default function DoctorLiveQueueManager({ doctorId, doctorName, doctorInfo, schedules = [], onStatsUpdate }: Props) {
+export default function DoctorLiveQueueManager({
+  doctorId,
+  doctorName,
+  doctorInfo,
+  schedules = [],
+  onStatsUpdate,
+}: Props) {
   const todayStr = new Date().toISOString().split('T')[0];
+  const tomorrowDate = new Date();
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrowStr = tomorrowDate.toISOString().split('T')[0];
+
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [selectedChamber, setSelectedChamber] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
+  const chamberOptions = useMemo(() => {
+    const map = new Map<string, { name: string; hospitalId: string | null }>();
+    if (Array.isArray(schedules)) {
+      for (const s of schedules) {
+        const name = s.hospital?.name || s.chamberName || doctorInfo?.hospital?.name;
+        if (name && !map.has(name)) {
+          map.set(name, {
+            name,
+            hospitalId: s.hospital?.id || s.hospitalId || doctorInfo?.hospital?.id || null,
+          });
+        }
+      }
+    }
+    if (map.size === 0 && (doctorInfo?.hospital?.name || doctorInfo?.chamberAddress)) {
+      const name = doctorInfo?.hospital?.name || doctorInfo?.chamberAddress;
+      map.set(name, {
+        name,
+        hospitalId: doctorInfo?.hospital?.id || null,
+      });
+    }
+    return Array.from(map.values());
+  }, [schedules, doctorInfo]);
+
   // Queue Data States
   const [appointments, setAppointments] = useState<any[]>([]);
-  const [stats, setStats] = useState<{
-    total: number;
-    completed: number;
-    waiting: number;
-    calling: number;
-    inConsultation: number;
-    skipped: number;
-  }>({ total: 0, completed: 0, waiting: 0, calling: 0, inConsultation: 0, skipped: 0 });
+  const [stats, setStats] = useState({
+    total: 0,
+    completed: 0,
+    waiting: 0,
+    calling: 0,
+    inConsultation: 0,
+    skipped: 0,
+  });
 
   const [currentActive, setCurrentActive] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
-  // Fast Always-Open Walk-in Form State
+  // Walk-in Form State
+  const [showWalkIn, setShowWalkIn] = useState(false);
   const [walkInName, setWalkInName] = useState('');
   const [walkInPhone, setWalkInPhone] = useState('');
-  const [walkInGender, setWalkInGender] = useState('Male');
-  const [walkInReason, setWalkInReason] = useState('');
   const [walkInSubmitting, setWalkInSubmitting] = useState(false);
   const [walkInError, setWalkInError] = useState('');
   const [walkInSuccess, setWalkInSuccess] = useState('');
   const [printToken, setPrintToken] = useState<any>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Fetch Queue Data
-  const fetchQueueData = useCallback(async (isManual = false) => {
-    if (isManual) setRefreshing(true);
-    try {
-      const res = await fetch(`/api/doctor/appointments/list?doctorId=${doctorId}&date=${selectedDate}`);
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setAppointments(data.appointments || []);
-        setStats(data.stats || { total: 0, completed: 0, waiting: 0, calling: 0, inConsultation: 0, skipped: 0 });
-        setCurrentActive(data.currentActive || null);
+  const fetchQueueData = useCallback(
+    async (isManual = false) => {
+      if (isManual) setRefreshing(true);
+      try {
+        const chamberParam = selectedChamber !== 'ALL' ? `&chamber=${encodeURIComponent(selectedChamber)}` : '';
+        const res = await fetch(`/api/doctor/appointments/list?doctorId=${doctorId}&date=${selectedDate}${chamberParam}`);
+        const data = await res.json();
+        if (res.ok && data.success) {
+          setAppointments(data.appointments || []);
+          setStats(
+            data.stats || {
+              total: 0,
+              completed: 0,
+              waiting: 0,
+              calling: 0,
+              inConsultation: 0,
+              skipped: 0,
+            }
+          );
+          setCurrentActive(data.currentActive || null);
+        }
+      } catch (err) {
+        console.error('Queue data fetch error:', err);
+      } finally {
+        setRefreshing(false);
       }
-    } catch (err) {
-      console.error('Queue data fetch error:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [doctorId, selectedDate]);
+    },
+    [doctorId, selectedDate, selectedChamber]
+  );
 
   useEffect(() => {
     fetchQueueData();
@@ -104,7 +145,6 @@ export default function DoctorLiveQueueManager({ doctorId, doctorName, doctorInf
     return () => clearInterval(interval);
   }, [fetchQueueData]);
 
-  // Queue Actions
   const handleQueueAction = async (action: string, appointmentId?: string) => {
     setActionLoading(true);
     try {
@@ -116,6 +156,7 @@ export default function DoctorLiveQueueManager({ doctorId, doctorName, doctorInf
           appointmentId,
           doctorId,
           date: selectedDate,
+          chamberName: selectedChamber !== 'ALL' ? selectedChamber : undefined,
         }),
       });
       const data = await res.json();
@@ -123,26 +164,30 @@ export default function DoctorLiveQueueManager({ doctorId, doctorName, doctorInf
         await fetchQueueData();
         if (onStatsUpdate) onStatsUpdate();
       } else {
-        alert(data.error || 'অ্যাকশন সম্পন্ন করা যায়নি');
+        alert(data.error || 'Action failed');
       }
-    } catch (err) {
-      alert('সার্ভার এরর');
+    } catch {
+      alert('Server error');
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Always-Open Walk-in Submit
   const handleWalkInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!walkInName.trim()) {
-      setWalkInError('রোগীর নাম আবশ্যক');
+      setWalkInError('Patient name is required');
       return;
     }
     setWalkInSubmitting(true);
     setWalkInError('');
     setWalkInSuccess('');
     try {
+      const targetChamberObj =
+        selectedChamber !== 'ALL'
+          ? chamberOptions.find((c) => c.name === selectedChamber) || { name: selectedChamber, hospitalId: null }
+          : chamberOptions[0] || null;
+
       const res = await fetch('/api/doctor/appointments/walkin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -151,75 +196,112 @@ export default function DoctorLiveQueueManager({ doctorId, doctorName, doctorInf
           patientName: walkInName.trim(),
           patientPhone: walkInPhone.trim() || 'N/A',
           patientAge: 30,
-          patientGender: walkInGender,
-          visitReason: walkInReason.trim() || 'সরাসরি সিরিয়াল',
+          patientGender: 'Male',
+          chamberName: targetChamberObj?.name,
+          hospitalId: targetChamberObj?.hospitalId,
+          visitReason: 'Walk-in Serial',
           appointmentDate: selectedDate,
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setWalkInSuccess(`সিরিয়াল #${toBanglaDigits(data.appointment.serialNumber)} (${data.appointment.patientName}) সফলভাবে যোগ হয়েছে!`);
+        setWalkInSuccess(
+          `Serial #${data.appointment.serialNumber} (${data.appointment.patientName}) added`
+        );
         setWalkInName('');
         setWalkInPhone('');
-        setWalkInReason('');
         await fetchQueueData();
         if (onStatsUpdate) onStatsUpdate();
-        setTimeout(() => {
-          nameInputRef.current?.focus();
-        }, 100);
-        setTimeout(() => setWalkInSuccess(''), 4000);
+        setTimeout(() => nameInputRef.current?.focus(), 100);
+        setTimeout(() => setWalkInSuccess(''), 3500);
       } else {
-        setWalkInError(data.error || 'সিরিয়াল দিতে ব্যর্থ হয়েছে');
+        setWalkInError(data.error || 'Failed to add serial');
       }
-    } catch (err) {
-      setWalkInError('সার্ভার এরর');
+    } catch {
+      setWalkInError('Server error');
     } finally {
       setWalkInSubmitting(false);
     }
   };
 
-  // Filter Appointments
   const filteredAppointments = appointments.filter((apt) => {
-    const matchesSearch = !searchQuery || 
+    const matchesSearch =
+      !searchQuery ||
       apt.patientName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       apt.patientPhone?.includes(searchQuery) ||
       apt.appointmentCode?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       String(apt.serialNumber).includes(searchQuery);
 
     const matchesStatus = statusFilter === 'ALL' || apt.queueStatus === statusFilter;
-    const matchesChamber = selectedChamber === 'ALL' || apt.chamberName === selectedChamber;
-
-    return matchesSearch && matchesStatus && matchesChamber;
+    return matchesSearch && matchesStatus;
   });
 
   return (
-    <div className="space-y-6">
-      
-      {/* 1. TOP CONTROLS & DATE SELECTOR BAR */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        
-        {/* Date Selector Buttons */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs">
+    <div className="space-y-3.5">
+      {/* 0. MULTI-CHAMBER SWITCHER PILLS */}
+      {chamberOptions.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <span className="text-[11px] font-semibold text-slate-400 shrink-0 pr-0.5">Chamber:</span>
+          <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200/80 gap-1">
+            {chamberOptions.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setSelectedChamber('ALL')}
+                className={`px-3 py-1 rounded-lg text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  selectedChamber === 'ALL'
+                    ? 'bg-sky-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                All Chambers
+              </button>
+            )}
+            {chamberOptions.map((ch) => {
+              const active = selectedChamber === ch.name || (chamberOptions.length === 1 && selectedChamber === 'ALL');
+              return (
+                <button
+                  key={ch.name}
+                  type="button"
+                  onClick={() => setSelectedChamber(ch.name)}
+                  className={`px-3 py-1 rounded-lg text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-sky-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  {ch.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 1. COMPACT TOP BAR: DATE + ADD SERIAL */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <div className="flex items-center bg-white p-1 rounded-xl border border-slate-200/80 text-xs">
             <button
+              type="button"
               onClick={() => setSelectedDate(todayStr)}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                selectedDate === todayStr ? 'bg-white text-sky-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                selectedDate === todayStr
+                  ? 'bg-sky-600 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              আজকের সিরিয়াল
+              Today
             </button>
             <button
-              onClick={() => {
-                const tmrw = new Date();
-                tmrw.setDate(tmrw.getDate() + 1);
-                setSelectedDate(tmrw.toISOString().split('T')[0]);
-              }}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                selectedDate !== todayStr ? 'bg-white text-sky-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              type="button"
+              onClick={() => setSelectedDate(tomorrowStr)}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                selectedDate === tomorrowStr
+                  ? 'bg-sky-600 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              আগামীকাল / অন্যান্য
+              Tomorrow
             </button>
           </div>
 
@@ -227,289 +309,206 @@ export default function DoctorLiveQueueManager({ doctorId, doctorName, doctorInf
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-slate-50 focus:bg-white focus:outline-none"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200/80 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-sky-500"
           />
 
           <button
+            type="button"
             onClick={() => fetchQueueData(true)}
             disabled={refreshing}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
-            title="রিফ্রেশ করুন"
+            className="w-8 h-8 rounded-xl bg-white border border-slate-200/80 hover:bg-slate-50 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+            title="Refresh"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-sky-600' : ''}`} />
           </button>
         </div>
 
-        {/* Actions: Assistant Desk View, TV Screen & Focus Walk-in */}
-        <div className="flex items-center gap-2">
-          <Link
-            href={`/doctor/tv-display?doctorId=${doctorId}`}
-            target="_blank"
-            className="px-3.5 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold text-xs border border-sky-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
-            title="ওয়েটিং রুমের টিভি মনিটরের জন্য লাইভ ফুল-স্ক্রিন ডিসপ্লে"
-          >
-            <Tv className="w-3.5 h-3.5 text-sky-600" />
-            <span>টিভি ডিসপ্লে ↗</span>
-          </Link>
-
-          <Link
-            href={`/doctor/assistant?doctorId=${doctorId}`}
-            target="_blank"
-            className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
-            title="সহকারীর জন্য আলাদা পূর্ণাঙ্গ কিউ ডেস্ক ওপেন করুন"
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-sky-600" />
-            <span>অ্যাসিস্ট্যান্ট ডেস্ক ↗</span>
-          </Link>
-
-          <button
-            onClick={() => nameInputRef.current?.focus()}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-bold text-xs shadow-xs hover:shadow-md transition flex items-center gap-2 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ সরাসরি সিরিয়াল (Walk-in)</span>
-          </button>
-        </div>
-
+        <button
+          type="button"
+          onClick={() => {
+            setShowWalkIn((prev) => !prev);
+            if (!showWalkIn) setTimeout(() => nameInputRef.current?.focus(), 80);
+          }}
+          className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.98] text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+        >
+          {showWalkIn ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+          <span>{showWalkIn ? 'Close' : 'New Serial'}</span>
+        </button>
       </div>
 
-      {/* 2. LIVE QUEUE METRIC COUNTERS */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-xs text-center space-y-0.5">
-          <span className="text-[11px] font-bold text-slate-400 block">মোট সিরিয়াল</span>
-          <p className="text-xl sm:text-2xl font-black text-nuvicaNavy-950">{toBanglaDigits(stats.total)} জন</p>
-          <p className="text-[10.5px] text-slate-500 font-medium">নিবন্ধিত রোগী</p>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-sky-200 shadow-xs text-center space-y-0.5 bg-sky-50/30">
-          <span className="text-[11px] font-bold text-sky-700 flex items-center justify-center gap-1.5 block">
-            <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse" />
-            চলতি সিরিয়াল
-          </span>
-          <p className="text-xl sm:text-2xl font-black text-sky-700">
-            {currentActive ? `#${toBanglaDigits(currentActive.serialNumber)}` : '—'}
-          </p>
-          <p className="text-[10.5px] text-sky-600 font-bold truncate">
-            {currentActive ? currentActive.patientName : 'কেউ নেই'}
-          </p>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-amber-200 shadow-xs text-center space-y-0.5 bg-amber-50/20">
-          <span className="text-[11px] font-bold text-amber-700 block">অপেক্ষারত</span>
-          <p className="text-xl sm:text-2xl font-black text-amber-700">{toBanglaDigits(stats.waiting)} জন</p>
-          <p className="text-[10.5px] text-amber-600 font-medium">ওয়েটিং রুমে</p>
-        </div>
-
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-emerald-200 shadow-xs text-center space-y-0.5 bg-emerald-50/20">
-          <span className="text-[11px] font-bold text-emerald-700 block">পরামর্শ সম্পন্ন</span>
-          <p className="text-xl sm:text-2xl font-black text-emerald-700">{toBanglaDigits(stats.completed)} জন</p>
-          <p className="text-[10.5px] text-emerald-600 font-medium">ভিজিট সম্পন্ন</p>
-        </div>
-      </div>
-
-      {/* 3. PROMINENT NOW-SERVING & QUEUE CONTROLLER CONSOLE (CLEAN WHITE HEALTHCARE CARD) */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs space-y-4">
-        
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-700 shrink-0">
-              <Activity className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-nuvicaNavy-950">লাইভ সিরিয়াল কন্ট্রোল</h3>
-              <p className="text-[11.5px] text-slate-500 font-medium">এক ক্লিকে রোগী ডাকুন ও কিউ পরিচালনা করুন</p>
-            </div>
+      {/* 2. SLEEK INLINE WALK-IN ENTRY (EXPANDABLE) */}
+      {showWalkIn && (
+        <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-sky-200/90 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-nuvicaNavy-950">Add Walk-in Serial</span>
+            {walkInSuccess && (
+              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200 flex items-center gap-1">
+                <Check className="w-3 h-3" />
+                {walkInSuccess}
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => handleQueueAction('CALL_NEXT')}
-              disabled={actionLoading}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 active:scale-95 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              <Volume2 className="w-4 h-4" />
-              <span>পরবর্তী রোগী ডাকুন ➔</span>
-            </button>
+          {walkInError && (
+            <div className="p-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{walkInError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleWalkInSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <div className="sm:col-span-6">
+              <input
+                ref={nameInputRef}
+                type="text"
+                placeholder="Patient Name *"
+                value={walkInName}
+                onChange={(e) => setWalkInName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500"
+                required
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <input
+                type="tel"
+                placeholder="Phone Number (Optional)"
+                value={walkInPhone}
+                onChange={(e) => setWalkInPhone(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={walkInSubmitting}
+                className="w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+              >
+                {walkInSubmitting ? '...' : 'Add'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 3. CLEAN NOW-SERVING CONSOLE */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse shrink-0" />
+            <h3 className="text-xs sm:text-sm font-black text-nuvicaNavy-950 truncate">Current Serial</h3>
+          </div>
+          <div className="flex items-center gap-2.5 text-[11px] font-semibold text-slate-500 shrink-0">
+            <span>Total: <strong className="text-slate-800">{stats.total}</strong></span>
+            <span>Waiting: <strong className="text-sky-700">{stats.waiting}</strong></span>
+            <span>Done: <strong className="text-emerald-700">{stats.completed}</strong></span>
           </div>
         </div>
 
-        {/* Current Active Patient Box */}
         {currentActive ? (
-          <div className="bg-sky-50/50 rounded-2xl p-4 sm:p-5 border border-sky-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-600 to-sky-700 text-white font-black text-xl flex flex-col items-center justify-center shrink-0 shadow-xs">
-                <span className="text-[9px] uppercase tracking-wider opacity-80 leading-none">টোকেন</span>
-                <span className="leading-tight">#{toBanglaDigits(currentActive.serialNumber)}</span>
+          <div className="bg-sky-50/50 rounded-xl p-3.5 border border-sky-100 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-sky-600 text-white font-black text-base flex items-center justify-center shrink-0">
+                #{currentActive.serialNumber}
               </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-black tracking-wide ${
-                    currentActive.queueStatus === 'IN_CONSULTATION' 
-                      ? 'bg-emerald-100 text-emerald-800' 
-                      : 'bg-amber-100 text-amber-800'
-                  }`}>
-                    {currentActive.queueStatus === 'IN_CONSULTATION' ? 'পরামর্শ চলছে' : 'ডাকা হচ্ছে...'}
-                  </span>
-                  <span className="text-xs text-slate-400 font-mono font-bold">#{currentActive.appointmentCode}</span>
-                </div>
-                <h4 className="text-base sm:text-lg font-black text-nuvicaNavy-950">{currentActive.patientName}</h4>
-                <p className="text-xs text-slate-500 font-medium">
-                  {currentActive.patientAge} বছর • {currentActive.patientGender === 'Male' ? 'পুরুষ' : 'মহিলা'} • মোবাইল: <span className="font-bold text-slate-700">{currentActive.patientPhone}</span>
+              <div className="min-w-0">
+                <h4 className="text-sm font-black text-nuvicaNavy-950 truncate">{currentActive.patientName}</h4>
+                <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
+                  {currentActive.patientPhone && currentActive.patientPhone !== 'N/A'
+                    ? currentActive.patientPhone
+                    : currentActive.appointmentCode}
+                  {currentActive.patientAge ? ` • ${currentActive.patientAge} yrs` : ''}
                 </p>
               </div>
             </div>
 
-            {/* In-Console Quick Action Buttons (Styled like official action buttons) */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0 pt-2 md:pt-0">
-              {currentActive.queueStatus === 'CALLING' && (
-                <button
-                  onClick={() => handleQueueAction('START_CONSULTATION', currentActive.id)}
-                  disabled={actionLoading}
-                  className="px-4 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs transition active:scale-95 shadow-xs cursor-pointer"
-                >
-                  পরামর্শ শুরু
-                </button>
-              )}
-
-              <Link
-                href={`/doctor/prescription?doctorId=${doctorId}&appointmentId=${currentActive.id}&phone=${currentActive.patientPhone}`}
-                className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs shadow-xs transition active:scale-95 cursor-pointer flex items-center gap-1.5"
-                title="ডিজিটাল প্রেসক্রিপশন লিখুন"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>প্রেসক্রিপশন</span>
-              </Link>
-
-              <button
-                onClick={() => handleQueueAction('MARK_COMPLETED', currentActive.id)}
-                disabled={actionLoading}
-                className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition active:scale-95 cursor-pointer flex items-center gap-1.5"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>পরামর্শ সম্পন্ন</span>
-              </button>
-
-              <button
-                onClick={() => handleQueueAction('SKIP_PATIENT', currentActive.id)}
-                disabled={actionLoading}
-                className="px-3 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition cursor-pointer"
-              >
-                স্কিপ
-              </button>
-
-              {currentActive.patientPhone && currentActive.patientPhone !== 'N/A' && (
-                <a
-                  href={`tel:${currentActive.patientPhone}`}
-                  className="p-2.5 rounded-2xl bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200 transition"
-                  title="রোগীকে কল দিন"
-                >
-                  <Phone className="w-4 h-4" />
-                </a>
-              )}
-            </div>
+            <span
+              className="px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-sky-100 text-sky-700 shrink-0"
+            >
+              {currentActive.queueStatus === 'IN_CONSULTATION' ? 'In Consultation' : 'Calling'}
+            </span>
           </div>
         ) : (
-          <div className="text-center py-6 text-slate-400 space-y-1.5 bg-slate-50/50 rounded-2xl border border-slate-100">
-            <p className="text-sm font-black text-slate-700">বর্তমানে কোনো রোগী পরামর্শে নেই</p>
-            <p className="text-xs text-slate-500 font-medium">সিরিয়াল শুরু করতে উপরের <strong className="text-sky-700">"পরবর্তী রোগী ডাকুন"</strong> বাটনে চাপ দিন।</p>
+          <div className="py-3.5 px-3 text-center bg-slate-50/70 rounded-xl border border-slate-100">
+            <p className="text-xs font-semibold text-slate-500">
+              No active patient — tap <strong className="text-sky-700">Next Serial</strong> to call.
+            </p>
           </div>
         )}
 
-      </div>
+        {/* 2 Big Primary Action Buttons */}
+        <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+          <button
+            type="button"
+            onClick={() => handleQueueAction('CALL_NEXT')}
+            disabled={actionLoading}
+            className="py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-2xs"
+          >
+            <Volume2 className="w-4 h-4 shrink-0" />
+            <span>Next Serial</span>
+          </button>
 
-      {/* 3.5 ALWAYS-OPEN FAST WALK-IN ENTRY STRIP */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-2xs space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-            <span className="w-6 h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center font-bold text-xs">+</span>
-            <span>সরাসরি নতুন সিরিয়াল যোগ করুন (Fast Walk-in)</span>
-          </h3>
-
-          {walkInSuccess && (
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-xl border border-emerald-200/80 animate-in fade-in flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5" />
-              <span>{walkInSuccess}</span>
-            </span>
+          {currentActive ? (
+            <Link
+              href={`/doctor/prescription?${new URLSearchParams({
+                doctorId,
+                appointmentId: currentActive.id,
+                name: currentActive.patientName || '',
+                phone: currentActive.patientPhone && currentActive.patientPhone !== 'N/A' ? currentActive.patientPhone : '',
+                age: currentActive.patientAge ? String(currentActive.patientAge) : '',
+                gender: currentActive.patientGender || 'MALE',
+                serial: currentActive.serialNumber ? String(currentActive.serialNumber) : '',
+                date: selectedDate,
+              }).toString()}`}
+              target="_blank"
+              className="py-3 px-4 rounded-xl bg-slate-100 hover:bg-sky-50 text-nuvicaNavy-950 hover:text-sky-800 border border-slate-200/80 active:scale-[0.98] font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2"
+            >
+              <FileText className="w-4 h-4 shrink-0 text-sky-600" />
+              <span>Prescription</span>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="py-3 px-4 rounded-xl bg-slate-100 text-slate-400 border border-slate-200/60 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-not-allowed"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>Prescription</span>
+            </button>
           )}
         </div>
-
-        {walkInError && (
-          <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold flex items-center gap-1.5">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{walkInError}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleWalkInSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-          {/* Patient Name */}
-          <div className="sm:col-span-7">
-            <input
-              ref={nameInputRef}
-              type="text"
-              placeholder="রোগীর পূর্ণ নাম *"
-              value={walkInName}
-              onChange={(e) => setWalkInName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500 transition"
-              required
-            />
-          </div>
-
-          {/* Phone */}
-          <div className="sm:col-span-3">
-            <input
-              type="tel"
-              placeholder="মোবাইল নম্বর (ঐচ্ছিক)"
-              value={walkInPhone}
-              onChange={(e) => setWalkInPhone(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500 transition"
-            />
-          </div>
-
-          {/* Submit */}
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              disabled={walkInSubmitting}
-              className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-black text-xs shadow-xs transition flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{walkInSubmitting ? '...' : 'সিরিয়াল দিন ➜'}</span>
-            </button>
-          </div>
-        </form>
       </div>
 
-      {/* 4. PATIENT QUEUE TABLE & SEARCH */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden space-y-0">
-        
-        {/* Search & Filter Bar */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      {/* 4. PATIENT QUEUE LIST */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+        {/* Search & Filter */}
+        <div className="p-3.5 border-b border-slate-100 space-y-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="সিরিয়াল নং, রোগীর নাম, মোবাইল বা কোড..."
+              placeholder="Search by name, phone or serial #..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500"
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] text-[11.5px]">
             {[
-              { id: 'ALL', label: 'সকল' },
-              { id: 'WAITING', label: 'অপেক্ষারত' },
-              { id: 'CALLING', label: 'ডাকা হচ্ছে' },
-              { id: 'IN_CONSULTATION', label: 'পরামর্শ চলছে' },
-              { id: 'COMPLETED', label: 'সম্পন্ন' },
-              { id: 'SKIPPED', label: 'স্কিপ' },
+              { id: 'ALL', label: 'All' },
+              { id: 'WAITING', label: 'Waiting' },
+              { id: 'CALLING', label: 'Calling' },
+              { id: 'IN_CONSULTATION', label: 'Active' },
+              { id: 'COMPLETED', label: 'Completed' },
+              { id: 'SKIPPED', label: 'Skipped' },
             ].map((f) => (
               <button
                 key={f.id}
+                type="button"
                 onClick={() => setStatusFilter(f.id)}
-                className={`px-3 py-1.5 rounded-xl font-bold transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
                   statusFilter === f.id
-                    ? 'bg-sky-600 text-white shadow-2xs'
+                    ? 'bg-sky-600 text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
@@ -519,137 +518,167 @@ export default function DoctorLiveQueueManager({ doctorId, doctorName, doctorInf
           </div>
         </div>
 
-        {/* Table */}
+        {/* List / Table */}
         {filteredAppointments.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 text-slate-500 font-bold border-b border-slate-100">
-                  <th className="py-3 px-4">সিরিয়াল</th>
-                  <th className="py-3 px-4">টোকেন নং</th>
-                  <th className="py-3 px-4">রোগীর নাম</th>
-                  <th className="py-3 px-4">মোবাইল নম্বর</th>
-                  <th className="py-3 px-4">সময় ও চেম্বার</th>
-                  <th className="py-3 px-4">স্ট্যাটাস</th>
-                  <th className="py-3 px-4 text-right">অ্যাকশন</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                {filteredAppointments.map((apt: any) => {
-                  const isCurrent = currentActive?.id === apt.id;
-                  return (
-                    <tr 
-                      key={apt.id} 
-                      className={`transition-colors ${
-                        isCurrent 
-                          ? 'bg-sky-50/60 font-semibold' 
-                          : apt.queueStatus === 'COMPLETED'
-                          ? 'opacity-70 hover:bg-slate-50/50'
-                          : 'hover:bg-slate-50/80'
-                      }`}
-                    >
-                      <td className="py-3.5 px-4 font-black text-sky-700 text-sm">
-                        #{toBanglaDigits(apt.serialNumber)}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-800">
-                        {apt.appointmentCode}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className="font-bold text-slate-900 block">{apt.patientName}</span>
-                        {apt.isWalkIn && (
-                          <span className="text-[10px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded font-bold border border-teal-200">
-                            Walk-in কাউন্টার
+          <>
+            {/* Mobile Clean Card Rows */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredAppointments.map((apt: any) => {
+                const badge = getStatusBadge(apt.queueStatus);
+                const isCurrent = currentActive?.id === apt.id;
+                return (
+                  <div
+                    key={apt.id}
+                    className={`px-3.5 py-3 flex items-center justify-between gap-2.5 ${
+                      isCurrent ? 'bg-sky-50/40' : apt.queueStatus === 'COMPLETED' ? 'opacity-60' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 font-black text-xs flex items-center justify-center shrink-0">
+                        #{apt.serialNumber}
+                      </span>
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-bold text-slate-900 truncate">{apt.patientName}</h4>
+                        <p className="text-[11px] text-slate-500 font-medium truncate">
+                          {apt.patientPhone && apt.patientPhone !== 'N/A' ? apt.patientPhone : apt.appointmentCode}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`px-2 py-1 rounded-lg text-[10.5px] font-bold border ${badge.cls}`}>
+                        {badge.label}
+                      </span>
+
+                      {apt.queueStatus === 'WAITING' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleQueueAction('CALL_PATIENT', apt.id)}
+                            disabled={actionLoading}
+                            className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] transition cursor-pointer"
+                          >
+                            Call
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleQueueAction('SKIP_PATIENT', apt.id)}
+                            disabled={actionLoading}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold text-[11px] transition cursor-pointer"
+                          >
+                            Skip
+                          </button>
+                        </>
+                      )}
+                      {(apt.queueStatus === 'CALLING' || apt.queueStatus === 'IN_CONSULTATION') && (
+                        <button
+                          type="button"
+                          onClick={() => handleQueueAction('SKIP_PATIENT', apt.id)}
+                          disabled={actionLoading}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold text-[11px] transition cursor-pointer"
+                        >
+                          Skip
+                        </button>
+                      )}
+                      {apt.queueStatus === 'SKIPPED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleQueueAction('RECALL_PATIENT', apt.id)}
+                          disabled={actionLoading}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] transition cursor-pointer flex items-center gap-1"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Recall</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Clean Minimal Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/80 text-slate-500 font-semibold border-b border-slate-100">
+                    <th className="py-2.5 px-4">Serial</th>
+                    <th className="py-2.5 px-4">Patient</th>
+                    <th className="py-2.5 px-4">Phone</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {filteredAppointments.map((apt: any) => {
+                    const badge = getStatusBadge(apt.queueStatus);
+                    const isCurrent = currentActive?.id === apt.id;
+                    return (
+                      <tr
+                        key={apt.id}
+                        className={`transition-colors ${
+                          isCurrent
+                            ? 'bg-sky-50/50'
+                            : apt.queueStatus === 'COMPLETED'
+                            ? 'opacity-65 hover:bg-slate-50/50'
+                            : 'hover:bg-slate-50/80'
+                        }`}
+                      >
+                        <td className="py-3 px-4 font-black text-sky-700">
+                          #{apt.serialNumber}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="font-bold text-slate-900 block">{apt.patientName}</span>
+                          <span className="text-[10.5px] text-slate-400 font-mono">{apt.appointmentCode}</span>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-600">{apt.patientPhone}</td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${badge.cls}`}>
+                            {badge.label}
                           </span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-600">
-                        {apt.patientPhone}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600">
-                        <span className="font-bold text-slate-800 block">{apt.estimatedTime || apt.timeSlot}</span>
-                        <span className="text-[10.5px] text-slate-400 truncate block">{apt.chamberName || 'মূল চেম্বার'}</span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-black border ${
-                          apt.queueStatus === 'IN_CONSULTATION'
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                            : apt.queueStatus === 'CALLING'
-                            ? 'bg-amber-50 text-amber-800 border-amber-300 animate-pulse'
-                            : apt.queueStatus === 'COMPLETED'
-                            ? 'bg-slate-100 text-slate-500 border-slate-200'
-                            : apt.queueStatus === 'SKIPPED'
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-sky-50 text-sky-800 border-sky-200'
-                        }`}>
-                          {apt.queueStatus === 'IN_CONSULTATION'
-                            ? 'পরামর্শ চলছে'
-                            : apt.queueStatus === 'CALLING'
-                            ? 'ডাকা হচ্ছে'
-                            : apt.queueStatus === 'COMPLETED'
-                            ? 'সম্পন্ন'
-                            : apt.queueStatus === 'SKIPPED'
-                            ? 'অনুপস্থিত'
-                            : 'অপেক্ষারত'}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {apt.queueStatus === 'WAITING' && (
-                            <button
-                              onClick={() => handleQueueAction('CALL_PATIENT', apt.id)}
-                              disabled={actionLoading}
-                              className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] transition cursor-pointer"
-                            >
-                              ডাকুন
-                            </button>
-                          )}
-
-                          {apt.queueStatus === 'CALLING' && (
-                            <button
-                              onClick={() => handleQueueAction('START_CONSULTATION', apt.id)}
-                              disabled={actionLoading}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition cursor-pointer"
-                            >
-                              শুরু
-                            </button>
-                          )}
-
-                          {apt.queueStatus === 'SKIPPED' && (
-                            <button
-                              onClick={() => handleQueueAction('RECALL_PATIENT', apt.id)}
-                              disabled={actionLoading}
-                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] transition cursor-pointer flex items-center gap-1"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>রিকল</span>
-                            </button>
-                          )}
-
-                            <Link
-                              href={`/doctor/prescription?doctorId=${doctorId}&appointmentId=${apt.id}&phone=${apt.patientPhone}`}
-                              className="p-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 transition cursor-pointer"
-                              title="প্রেসক্রিপশন তৈরি করুন"
-                            >
-                              <FileText className="w-3.5 h-3.5" />
-                            </Link>
-
-                            {/* POS Thermal Print Button */}
-                            <button
-                              onClick={() => setPrintToken(apt)}
-                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
-                              title="POS থার্মাল টোকেন প্রিন্ট"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-
-                            {apt.patientPhone && apt.patientPhone !== 'N/A' && (
-                              <a
-                                href={`tel:${apt.patientPhone}`}
-                                className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition"
-                                title="কল দিন"
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {apt.queueStatus === 'WAITING' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleQueueAction('CALL_PATIENT', apt.id)}
+                                  disabled={actionLoading}
+                                  className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] transition cursor-pointer"
+                                >
+                                  Call
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleQueueAction('SKIP_PATIENT', apt.id)}
+                                  disabled={actionLoading}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold text-[11px] transition cursor-pointer"
+                                >
+                                  Skip
+                                </button>
+                              </>
+                            )}
+                            {(apt.queueStatus === 'CALLING' || apt.queueStatus === 'IN_CONSULTATION') && (
+                              <button
+                                type="button"
+                                onClick={() => handleQueueAction('SKIP_PATIENT', apt.id)}
+                                disabled={actionLoading}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold text-[11px] transition cursor-pointer"
                               >
-                                <Phone className="w-3.5 h-3.5" />
-                              </a>
+                                Skip
+                              </button>
+                            )}
+                            {apt.queueStatus === 'SKIPPED' && (
+                              <button
+                                type="button"
+                                onClick={() => handleQueueAction('RECALL_PATIENT', apt.id)}
+                                disabled={actionLoading}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] transition cursor-pointer flex items-center gap-1"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>Recall</span>
+                              </button>
                             )}
                           </div>
                         </td>
@@ -659,37 +688,40 @@ export default function DoctorLiveQueueManager({ doctorId, doctorName, doctorInf
                 </tbody>
               </table>
             </div>
-          ) : (
-            <div className="p-12 text-center text-slate-400 space-y-3">
-              <Users className="w-10 h-10 mx-auto text-slate-300" />
-              <p className="font-bold text-slate-600 text-sm">এই তারিখের জন্য কোনো সিরিয়াল পাওয়া যায়নি।</p>
-              <button
-                onClick={() => nameInputRef.current?.focus()}
-                className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
-              >
-                + উপরের ফর্মে সরাসরি নতুন সিরিয়াল দিন
-              </button>
-            </div>
-          )}
-
-        </div>
-
-        {/* POS THERMAL TOKEN MODAL */}
-        {printToken && (
-          <PosThermalTokenModal
-            token={{
-              ...printToken,
-              fee: printToken.fee ?? doctorInfo?.consultationFee,
-            }}
-            doctor={{
-              ...(doctorInfo || {}),
-              name: doctorName || doctorInfo?.name,
-            }}
-            autoPrint={printToken?.isAutoPrint ?? false}
-            onClose={() => setPrintToken(null)}
-          />
+          </>
+        ) : (
+          <div className="p-10 text-center text-slate-400 space-y-2.5">
+            <Users className="w-8 h-8 mx-auto text-slate-300" />
+            <p className="font-semibold text-slate-600 text-xs">No serials found for this date</p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowWalkIn(true);
+                setTimeout(() => nameInputRef.current?.focus(), 80);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition cursor-pointer"
+            >
+              + Add New Serial
+            </button>
+          </div>
         )}
-
       </div>
-    );
-  }
+
+      {/* POS THERMAL TOKEN MODAL */}
+      {printToken && (
+        <PosThermalTokenModal
+          token={{
+            ...printToken,
+            fee: printToken.fee ?? doctorInfo?.consultationFee,
+          }}
+          doctor={{
+            ...(doctorInfo || {}),
+            name: doctorName || doctorInfo?.name,
+          }}
+          autoPrint={printToken?.isAutoPrint ?? false}
+          onClose={() => setPrintToken(null)}
+        />
+      )}
+    </div>
+  );
+}

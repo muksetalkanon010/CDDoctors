@@ -234,7 +234,7 @@ export default function TelemedicineClientView() {
     const fetchDoctors = async () => {
       try {
         setLoading(true);
-        const res = await fetch('/api/telemedicine/doctors', { cache: 'no-store' });
+        const res = await fetch('/api/telemedicine/doctors');
         const data = await res.json();
         if (data.success && Array.isArray(data.doctors)) {
           setDoctors(data.doctors);

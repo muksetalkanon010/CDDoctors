@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DoctorBannerPreview from '@/components/doctor/DoctorBannerPreview';
@@ -8,6 +9,7 @@ import DoctorLiveQueueManager from '@/components/DoctorLiveQueueManager';
 import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
 import DoctorScenicHeader from '@/components/doctor/dashboard/DoctorScenicHeader';
 import DoctorCategoryGrid from '@/components/doctor/dashboard/DoctorCategoryGrid';
+import DoctorHomeSerialStats from '@/components/doctor/dashboard/DoctorHomeSerialStats';
 import DoctorDashboardOverview from '@/components/doctor/dashboard/DoctorDashboardOverview';
 import DoctorAdminNotifications from '@/components/doctor/DoctorAdminNotifications';
 import { 
@@ -216,10 +218,30 @@ function DoctorDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryDoctorId = searchParams ? searchParams.get('doctorId') : null;
-  const [activeTab, setActiveTab] = useState<'appointments' | 'chambers' | 'telemedicine' | 'wallet' | 'boost' | 'packages' | 'banner' | 'profile'>('appointments');
+  const [activeTab, setActiveTab] = useState<'home' | 'appointments' | 'chambers' | 'telemedicine' | 'wallet' | 'boost' | 'packages' | 'banner' | 'profile'>('home');
   const [loading, setLoading] = useState(true);
   const [doctor, setDoctor] = useState<any>(null);
   const [showMobileNav, setShowMobileNav] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [drawerVisible, setDrawerVisible] = useState(false);
+
+  useEffect(() => {
+    if (showMobileNav) {
+      setDrawerMounted(true);
+      let raf2 = 0;
+      const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setDrawerVisible(true));
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        cancelAnimationFrame(raf2);
+      };
+    } else {
+      setDrawerVisible(false);
+      const timer = setTimeout(() => setDrawerMounted(false), 460);
+      return () => clearTimeout(timer);
+    }
+  }, [showMobileNav]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'CONFIRMED' | 'COMPLETED'>('ALL');
   const [isTelemedicineOnline, setIsTelemedicineOnline] = useState(true);
@@ -295,8 +317,13 @@ function DoctorDashboardContent() {
   // Profile Edit State
   const [profileForm, setProfileForm] = useState({
     name: '',
+    nameEn: '',
     degrees: '',
+    degreesBn: '',
     specialization: '',
+    specializationEn: '',
+    designationBn: '',
+    designationEn: '',
     bmdcNumber: '',
     experienceYears: 0,
     consultationFee: 0,
@@ -329,8 +356,13 @@ function DoctorDashboardContent() {
       setDoctor(data.doctor);
       setProfileForm({
         name: data.doctor.name || '',
+        nameEn: data.doctor.nameEn || '',
         degrees: data.doctor.degrees || '',
+        degreesBn: data.doctor.degreesBn || '',
         specialization: data.doctor.specialization || '',
+        specializationEn: data.doctor.specializationEn || '',
+        designationBn: data.doctor.designationBn || '',
+        designationEn: data.doctor.designationEn || '',
         bmdcNumber: data.doctor.bmdcNumber || '',
         experienceYears: data.doctor.experienceYears || 0,
         consultationFee: data.doctor.consultationFee || 0,
@@ -596,6 +628,7 @@ function DoctorDashboardContent() {
   const pendingRequestsCount = (doctor.schedules || []).filter((s: any) => s.approvalStatus === 'PENDING').length;
 
   const navMenuItems = [
+    { id: 'home', label: 'হোম ড্যাশবোর্ড', icon: Home, badge: null },
     { id: 'appointments', label: 'রোগী ও সিরিয়াল তালিকা', icon: Users, badge: doctor.appointments?.length || 0 },
     { 
       id: 'chambers', 
@@ -757,154 +790,217 @@ function DoctorDashboardContent() {
       {/* ========================================================================= */}
       <div className="flex-1 flex flex-col min-w-0">
         
-        {/* 🌟 2. SCENIC MEDICAL ART HEADER & 4-COLUMN DOCTOR MENU GRID (Exact Same Design as Homepage) */}
-        <DoctorScenicHeader
-          doctor={doctor}
-          isVerified={isVerified}
-          onOpenMobileNav={() => setShowMobileNav(true)}
-          onLogout={handleLogout}
-          activeTab={activeTab}
-          onSelectTab={(tabId) => setActiveTab(tabId as any)}
-        />
-
-        {/* 4-Column Category Grid with Doctor Features */}
-        <DoctorCategoryGrid
-          doctorId={doctor.id}
-          doctorSlug={doctor.slug}
-          activeTab={activeTab}
-          onSelectTab={(tabId) => setActiveTab(tabId as any)}
-          walletBalance={doctor.walletBalance}
-          appointmentsCount={doctor.appointments?.length}
-        />
-
-        {/* Mobile Slide-Over Drawer for "অন্যান্য" (More) */}
-        {showMobileNav && (
-          <div className="fixed inset-0 z-[60] lg:hidden flex justify-end">
-            <div 
-              className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity" 
-              onClick={() => setShowMobileNav(false)} 
+        {/* 🌟 2. HOME HERO & MENU GRID (Only on Home tab) OR SUB-PAGE SKY HEADER */}
+        {activeTab === 'home' ? (
+          <>
+            <DoctorScenicHeader
+              doctor={doctor}
+              isVerified={isVerified}
+              onOpenMobileNav={() => setShowMobileNav(true)}
+              onLogout={handleLogout}
+              activeTab={activeTab}
+              onSelectTab={(tabId) => setActiveTab(tabId as any)}
             />
-            <div className="relative w-full max-w-xs bg-white h-full p-5 pb-8 flex flex-col justify-between z-10 shadow-2xl border-l border-slate-200/80 overflow-y-auto">
-              <div className="space-y-4">
-                {/* Header & Close */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <span className="text-xs font-black text-nuvicaNavy-950 uppercase tracking-wider">মেনু ও সেটিংস</span>
-                  <button 
-                    onClick={() => setShowMobileNav(false)} 
-                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
 
-                {/* Doctor Profile Mini Card */}
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center gap-2.5">
-                  <img
-                    src={doctor.photoUrl || 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=800&auto=format&fit=crop&q=80'}
-                    alt={doctor.name}
-                    className="w-10 h-10 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1">
-                      <p className="text-xs font-black text-slate-900 truncate leading-tight">{doctor.name}</p>
-                      {isVerified && <OfficialVerifiedBadge className="w-3.5 h-3.5 shrink-0" />}
-                    </div>
-                    <p className="text-[11px] text-slate-500 truncate">{doctor.specialization || doctor.degrees}</p>
-                  </div>
-                </div>
+            {/* 4-Column Category Grid with Doctor Features */}
+            <DoctorCategoryGrid
+              doctorId={doctor.id}
+              doctorSlug={doctor.slug}
+              activeTab={activeTab}
+              onSelectTab={(tabId) => setActiveTab(tabId as any)}
+              walletBalance={doctor.walletBalance}
+              appointmentsCount={doctor.appointments?.length}
+            />
 
-                {/* Fast Prescription Maker Launch Button */}
-                <Link
-                  href={`/doctor/prescription?doctorId=${doctor.id}`}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs shadow-xs"
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>প্রেসক্রিপশন মেকার</span>
-                </Link>
-
-                {/* Secondary Navigation Options */}
-                <div className="space-y-1 pt-1">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">অন্যান্য সুবিধা</p>
-                  
-                  {[
-                    { id: 'telemedicine', label: 'ভিডিও কনসালটেশন', icon: Video, badge: isTelemedicineOnline ? 'অনলাইন' : 'বন্ধ' },
-                    { id: 'boost', label: 'রোগী বৃদ্ধি ও প্রচার', icon: Rocket, badge: null },
-                    { id: 'packages', label: 'মেম্বারশিপ প্ল্যান', icon: ShieldCheck, badge: isVerified ? 'ভেরিফাইড' : 'আপগ্রেড' },
-                    { id: 'banner', label: 'চেম্বার নোটিশ ও ব্যানার', icon: FileText, badge: null },
-                    { id: 'profile', label: 'প্রোফাইল ও ডিগ্রি সেটিংস', icon: Settings, badge: null },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          setActiveTab(item.id as any);
-                          setShowMobileNav(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
-                          activeTab === item.id 
-                            ? 'bg-sky-50 text-sky-800 font-bold border border-sky-200/80' 
-                            : 'text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Icon className={`w-4 h-4 ${activeTab === item.id ? 'text-sky-700' : 'text-slate-400'}`} />
-                          <span>{item.label}</span>
-                        </div>
-                        {item.badge && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold">
-                            {item.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-
-                  <div className="pt-2 border-t border-slate-100 space-y-1">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">এক্সটার্নাল টুলস</p>
-                    <Link
-                      href={`/doctor/tv-display?doctorId=${doctor.id}`}
-                      target="_blank"
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                    >
-                      <Monitor className="w-4 h-4 text-slate-400" />
-                      <span>টিভি টোকেন ডিসপ্লে</span>
-                    </Link>
-                    <Link
-                      href={`/doctor/assistant?doctorId=${doctor.id}`}
-                      target="_blank"
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                    >
-                      <UserCheck className="w-4 h-4 text-slate-400" />
-                      <span>সহকারী ডেস্ক</span>
-                    </Link>
-                    {doctor.slug && (
-                      <Link
-                        href={`/doctors/${doctor.slug}`}
-                        target="_blank"
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                      >
-                        <ExternalLink className="w-4 h-4 text-slate-400" />
-                        <span>পাবলিক প্রোফাইল দেখুন</span>
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Logout button */}
-              <div className="pt-4 border-t border-slate-100">
+            {/* Live 4 Serial Stat Cards on Mobile Home */}
+            <DoctorHomeSerialStats
+              doctorId={doctor.id}
+              onOpenSerials={() => setActiveTab('appointments')}
+            />
+          </>
+        ) : (
+          <div className="block lg:hidden sticky top-0 z-40 font-bengali select-none w-full bg-[#649DD3] rounded-b-[18px] sm:rounded-b-[20px] overflow-hidden mobile-header-bar">
+            <div className="w-full pt-3 pb-3 px-4 sm:px-5">
+              <div className="flex items-center justify-between">
                 <button
-                  onClick={handleLogout}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl text-xs font-black text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/60 transition-colors cursor-pointer"
+                  type="button"
+                  onClick={() => setActiveTab('home')}
+                  className="w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white flex items-center justify-center backdrop-blur-md transition-all duration-200 active:scale-90 border border-white/25 cursor-pointer shrink-0 shadow-2xs"
+                  aria-label="হোমে ফিরে যান"
                 >
-                  <LogOut className="w-4 h-4" />
-                  <span>লগ আউট</span>
+                  <ChevronLeft className="w-4 h-4 text-white" />
+                </button>
+
+                <h2 className="text-[16.5px] sm:text-[18px] font-bold text-white tracking-wide truncate max-w-[210px] text-center">
+                  {navMenuItems.find((m) => m.id === activeTab)?.label || 'CD Doctors'}
+                </h2>
+
+                <button
+                  type="button"
+                  onClick={() => setShowMobileNav(true)}
+                  className="w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white flex items-center justify-center backdrop-blur-md transition-all duration-200 active:scale-90 border border-white/25 cursor-pointer shrink-0 shadow-2xs"
+                  aria-label="মেনু"
+                >
+                  <Menu className="w-4 h-4 text-white" />
                 </button>
               </div>
             </div>
           </div>
         )}
+
+        {/* Mobile Slide-Over Drawer for "অন্যান্য" (Matches User Website Navbar.tsx) */}
+        {drawerMounted &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div className="fixed inset-0 z-[99999] lg:hidden font-bengali">
+              {/* Dark Overlay Backdrop with Smooth Blur */}
+              <div
+                onClick={() => setShowMobileNav(false)}
+                className={`fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity duration-[450ms] ease-out ${
+                  drawerVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                }`}
+              />
+
+              {/* Slide-out Drawer with Rounded-Left Edge (Clean Medical CD Doctors Theme) */}
+              <div
+                className={`fixed top-0 right-0 bottom-0 w-[305px] sm:w-[325px] max-w-[86vw] bg-white rounded-l-[32px] sm:rounded-l-[36px] shadow-[-16px_0_40px_rgba(15,23,42,0.14)] border-l border-slate-200/90 p-5 pt-4 flex flex-col justify-between z-20 transition-transform duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] select-none will-change-transform ${
+                  drawerVisible ? 'translate-x-0' : 'translate-x-full'
+                }`}
+              >
+                {/* Top Area: Handle, Close Button & Profile Header */}
+                <div>
+                  {/* Grab Handle & Close Button Row */}
+                  <div className="flex items-center justify-between pb-3">
+                    <div className="w-10 h-1 bg-slate-200 rounded-full" />
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileNav(false)}
+                      className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                      aria-label="Close Menu"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Clean Profile Card Header (Matching User Website Style) */}
+                  <div className="flex items-center gap-3 pt-1 pb-3">
+                    <img
+                      src={doctor.photoUrl || 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=800&auto=format&fit=crop&q=80'}
+                      alt={doctor.name}
+                      className="w-12 h-12 rounded-full object-cover ring-2 ring-sky-200 shadow-xs bg-white shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1">
+                        <h3 className="font-extrabold text-[15px] text-slate-900 leading-tight truncate">
+                          {doctor.name}
+                        </h3>
+                        {isVerified && <OfficialVerifiedBadge className="w-3.5 h-3.5 shrink-0" />}
+                      </div>
+                      <p className="text-[11.5px] text-slate-500 font-medium truncate mt-0.5">
+                        {doctor.specialization || doctor.degrees}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Subtle Separator Line */}
+                  <div className="h-px bg-slate-100 my-2" />
+
+                  {/* Navigation Links (Exact User Website Clean Style) */}
+                  <nav className="space-y-0.5 mt-2 overflow-y-auto max-h-[calc(100vh-285px)] pr-1 scrollbar-none">
+                    {[
+                      { id: 'home', label: 'হোম', icon: Home },
+                      { id: 'appointments', label: 'লাইভ সিরিয়াল', icon: Users },
+                      { id: 'chambers', label: 'চেম্বার ম্যানেজমেন্ট', icon: Building2 },
+                      { id: 'telemedicine', label: 'ভিডিও কনসালটেশন', icon: Video },
+                      { id: 'wallet', label: 'আয় ও ওয়ালেট', icon: Wallet },
+                      { id: 'boost', label: 'রোগী বৃদ্ধি ও প্রচার', icon: Rocket },
+                      { id: 'packages', label: 'মেম্বারশিপ প্ল্যান', icon: ShieldCheck },
+                      { id: 'banner', label: 'চেম্বার নোটিশ ও ব্যানার', icon: FileText },
+                      { id: 'profile', label: 'প্রোফাইল ও ডিগ্রি', icon: Settings },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveTab(item.id as any);
+                            setShowMobileNav(false);
+                          }}
+                          className={`w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-[13.5px] font-bold transition-all duration-200 group cursor-pointer ${
+                            isActive
+                              ? 'bg-sky-50 text-sky-700 font-black border-l-3 border-sky-600 shadow-2xs'
+                              : 'text-slate-700 hover:text-sky-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <Icon
+                            className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
+                              isActive ? 'text-sky-600' : 'text-slate-400 group-hover:text-sky-600'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+
+                    <div className="h-px bg-slate-100 my-2" />
+
+                    <Link
+                      href={`/doctor/prescription?doctorId=${doctor.id}`}
+                      onClick={() => setShowMobileNav(false)}
+                      className="flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-[13.5px] font-bold text-slate-700 hover:text-sky-700 hover:bg-slate-50 transition-all duration-200 group"
+                    >
+                      <FileText className="w-4 h-4 shrink-0 text-slate-400 group-hover:text-sky-600 transition-transform group-hover:scale-110" />
+                      <span className="truncate">প্রেসক্রিপশন মেকার</span>
+                    </Link>
+
+                    <Link
+                      href={`/doctor/tv-display?doctorId=${doctor.id}`}
+                      target="_blank"
+                      className="flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-[13.5px] font-bold text-slate-700 hover:text-sky-700 hover:bg-slate-50 transition-all duration-200 group"
+                    >
+                      <Monitor className="w-4 h-4 shrink-0 text-slate-400 group-hover:text-sky-600 transition-transform group-hover:scale-110" />
+                      <span className="truncate">টিভি টোকেন ডিসপ্লে</span>
+                    </Link>
+
+                    <Link
+                      href={`/doctor/assistant?doctorId=${doctor.id}`}
+                      target="_blank"
+                      className="flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-[13.5px] font-bold text-slate-700 hover:text-sky-700 hover:bg-slate-50 transition-all duration-200 group"
+                    >
+                      <UserCheck className="w-4 h-4 shrink-0 text-slate-400 group-hover:text-sky-600 transition-transform group-hover:scale-110" />
+                      <span className="truncate">সহকারী ডেস্ক</span>
+                    </Link>
+                  </nav>
+                </div>
+
+                {/* Bottom Section (Matching User Website Rounded Pill Buttons) */}
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  {doctor.slug && (
+                    <Link
+                      href={`/doctors/${doctor.slug}`}
+                      target="_blank"
+                      className="w-full py-2.5 px-4 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-sky-600" />
+                      <span>পাবলিক প্রোফাইল দেখুন</span>
+                    </Link>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full py-2.5 px-4 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 hover:text-rose-800 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5 text-rose-600" />
+                    <span>Sign Out (লগআউট)</span>
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
 
         {/* ========================================================================= */}
         {/* 💻 3. DESKTOP SUB-HEADER                                                  */}
@@ -950,7 +1046,7 @@ function DoctorDashboardContent() {
         {/* ========================================================================= */}
         {/* 📋 4. WORKSPACE CONTENT AREA                                              */}
         {/* ========================================================================= */}
-        <main className="p-3.5 sm:p-5 lg:p-7 max-w-6xl w-full mx-auto space-y-5 pb-28 lg:pb-10">
+        <main className={`p-3.5 sm:p-5 lg:p-7 max-w-6xl w-full mx-auto space-y-5 pb-28 lg:pb-10 ${activeTab === 'home' ? 'hidden lg:block' : ''}`}>
           
           {/* Live Admin Notifications for Doctor Portal */}
           <DoctorAdminNotifications doctorId={doctor?.id} />
@@ -979,31 +1075,33 @@ function DoctorDashboardContent() {
             </div>
           )}
           
-          {/* Executive Overview KPIs & Quick Action Bar */}
-          <DoctorDashboardOverview
-            doctor={doctor}
-            isVerified={isVerified}
-            remainingDays={remainingDays}
-            activePackageName={activePackage?.name}
-            isTelemedicineOnline={isTelemedicineOnline}
-            onToggleTelemedicine={async () => {
-              const nextState = !isTelemedicineOnline;
-              setIsTelemedicineOnline(nextState);
-              try {
-                await fetch('/api/doctor/profile', {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ isTelemedicineAvailable: nextState }),
-                });
-                showToast('success', nextState ? 'অনলাইন চেম্বার সফলভাবে চালু করা হয়েছে' : 'অনলাইন চেম্বার সাময়িকভাবে বন্ধ করা হয়েছে');
-              } catch (err) {
-                showToast('error', 'স্ট্যাটাস আপডেট করা যায়নি');
-              }
-            }}
-            onOpenRechargeModal={() => setShowRechargeModal(true)}
-            onOpenWithdrawModal={() => setShowWithdrawModal(true)}
-            onSelectTab={(tabId) => setActiveTab(tabId as any)}
-          />
+          {/* Executive Overview KPIs & Quick Action Bar (Desktop Home only) */}
+          {activeTab === 'home' && (
+            <DoctorDashboardOverview
+              doctor={doctor}
+              isVerified={isVerified}
+              remainingDays={remainingDays}
+              activePackageName={activePackage?.name}
+              isTelemedicineOnline={isTelemedicineOnline}
+              onToggleTelemedicine={async () => {
+                const nextState = !isTelemedicineOnline;
+                setIsTelemedicineOnline(nextState);
+                try {
+                  await fetch('/api/doctor/profile', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ isTelemedicineAvailable: nextState }),
+                  });
+                  showToast('success', nextState ? 'অনলাইন চেম্বার সফলভাবে চালু করা হয়েছে' : 'অনলাইন চেম্বার সাময়িকভাবে বন্ধ করা হয়েছে');
+                } catch (err) {
+                  showToast('error', 'স্ট্যাটাস আপডেট করা যায়নি');
+                }
+              }}
+              onOpenRechargeModal={() => setShowRechargeModal(true)}
+              onOpenWithdrawModal={() => setShowWithdrawModal(true)}
+              onSelectTab={(tabId) => setActiveTab(tabId as any)}
+            />
+          )}
 
           {/* TAB 1: APPOINTMENTS & PATIENTS QUEUE */}
           {activeTab === 'appointments' && (
@@ -1857,6 +1955,66 @@ function DoctorDashboardContent() {
                   />
                 </div>
 
+                {/* Bilingual Prescription Pad Details */}
+                <div className="bg-slate-50/70 border border-slate-200/80 rounded-xl p-3.5 space-y-3">
+                  <div className="border-b border-slate-200/70 pb-2">
+                    <h4 className="text-xs font-bold text-slate-900">প্রেসক্রিপশন প্যাড তথ্য (বাংলা ও ইংরেজি)</h4>
+                    <p className="text-[11px] text-slate-500">A4 প্রেসক্রিপশন প্রিন্টের উপরের দুই পাশে বাংলা ও ইংরেজি পরিচিতি দেখানোর জন্য।</p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-semibold text-slate-700 block mb-1">ইংরেজি নাম (Name in English)</label>
+                      <input
+                        type="text"
+                        placeholder="Dr. A.S.M. Musa Kobir"
+                        value={profileForm.nameEn}
+                        onChange={(e) => setProfileForm({ ...profileForm, nameEn: e.target.value })}
+                        className="w-full bg-white border border-slate-200 rounded-lg p-2 text-slate-900 font-semibold focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-slate-700 block mb-1">ডিগ্রি (বাংলায়)</label>
+                      <input
+                        type="text"
+                        placeholder="এমবিবিএস (ডিএমসি), এমআরসিপি (ইউকে)"
+                        value={profileForm.degreesBn}
+                        onChange={(e) => setProfileForm({ ...profileForm, degreesBn: e.target.value })}
+                        className="w-full bg-white border border-slate-200 rounded-lg p-2 text-slate-900 font-semibold focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-slate-700 block mb-1">স্পেশালাইজেশন (ইংরেজিতে)</label>
+                      <input
+                        type="text"
+                        placeholder="Medicine Specialist"
+                        value={profileForm.specializationEn}
+                        onChange={(e) => setProfileForm({ ...profileForm, specializationEn: e.target.value })}
+                        className="w-full bg-white border border-slate-200 rounded-lg p-2 text-slate-900 font-semibold focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-slate-700 block mb-1">কর্মস্থল / মেডিকেল কলেজ (বাংলায়)</label>
+                      <input
+                        type="text"
+                        placeholder="কনসালটেন্ট (মেডিসিন), কুষ্টিয়া মেডিকেল কলেজ হাসপাতাল"
+                        value={profileForm.designationBn}
+                        onChange={(e) => setProfileForm({ ...profileForm, designationBn: e.target.value })}
+                        className="w-full bg-white border border-slate-200 rounded-lg p-2 text-slate-900 font-semibold focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="font-semibold text-slate-700 block mb-1">Designation &amp; Workplace / College (English)</label>
+                      <input
+                        type="text"
+                        placeholder="Consultant (Medicine), Kushtia Medical College Hospital, Kushtia"
+                        value={profileForm.designationEn}
+                        onChange={(e) => setProfileForm({ ...profileForm, designationEn: e.target.value })}
+                        className="w-full bg-white border border-slate-200 rounded-lg p-2 text-slate-900 font-semibold focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <button
                   type="submit"
                   disabled={profileLoading}
@@ -1871,15 +2029,43 @@ function DoctorDashboardContent() {
         </main>
 
         {/* ========================================================================= */}
-        {/* 📱 DOCTOR MOBILE BOTTOM BAR (Matches MobileBottomNav.tsx)                 */}
+        {/* 📱 DOCTOR MOBILE BOTTOM BAR (Portaled to body so fixed stays fixed)       */}
         {/* ========================================================================= */}
-        <nav 
-          aria-label="Doctor Mobile Navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-50 w-full select-none font-bengali mobile-bottom-bar"
-        >
+        {typeof document !== 'undefined' &&
+          createPortal(
+            <nav
+              aria-label="Doctor Mobile Navigation"
+              className="lg:hidden fixed bottom-0 left-0 right-0 z-50 w-full select-none font-bengali mobile-bottom-bar"
+            >
           <div className="bg-white/95 backdrop-blur-xl border-t border-x border-slate-200/80 rounded-t-[32px] sm:rounded-t-[36px] px-3 pt-3 pb-3.5 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] flex items-center justify-around relative">
             
-            {/* Tab 1: সিরিয়াল */}
+            {/* Tab 1: হোম */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('home');
+                setShowMobileNav(false);
+              }}
+              className="flex-1 flex flex-col items-center justify-center py-1 group cursor-pointer transition-all duration-200"
+            >
+              {activeTab === 'home' ? (
+                <div className="flex flex-col items-center justify-center transition-all duration-200">
+                  <Home className="w-[22px] h-[22px] stroke-[2.3] text-sky-600 transition-colors" />
+                  <span className="text-[11px] font-black tracking-tight mt-1 text-sky-700">
+                    হোম
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center transition-all duration-200 group-hover:text-slate-600 group-active:scale-95">
+                  <Home className="w-[21px] h-[21px] text-slate-400 stroke-[1.6] group-hover:text-slate-600 transition-colors" />
+                  <span className="text-[10.5px] font-semibold text-slate-400 tracking-tight mt-1 group-hover:text-slate-600 transition-colors">
+                    হোম
+                  </span>
+                </div>
+              )}
+            </button>
+
+            {/* Tab 2: সিরিয়াল */}
             <button
               type="button"
               onClick={() => {
@@ -1905,7 +2091,7 @@ function DoctorDashboardContent() {
               )}
             </button>
 
-            {/* Tab 2: প্রেসক্রিপশন */}
+            {/* Tab 3: প্রেসক্রিপশন */}
             <Link
               href={`/doctor/prescription?doctorId=${doctor.id}`}
               className="flex-1 flex flex-col items-center justify-center py-1 group cursor-pointer transition-all duration-200"
@@ -1918,83 +2104,36 @@ function DoctorDashboardContent() {
               </div>
             </Link>
 
-            {/* Tab 3: চেম্বার */}
+            {/* Tab 4: টেলিমেডিসিন */}
             <button
               type="button"
               onClick={() => {
-                setActiveTab('chambers');
+                setActiveTab('telemedicine');
                 setShowMobileNav(false);
               }}
               className="flex-1 flex flex-col items-center justify-center py-1 group cursor-pointer transition-all duration-200"
             >
-              {activeTab === 'chambers' ? (
+              {activeTab === 'telemedicine' ? (
                 <div className="flex flex-col items-center justify-center transition-all duration-200">
-                  <Building2 className="w-[22px] h-[22px] stroke-[2.3] text-sky-600 transition-colors" />
+                  <Video className="w-[22px] h-[22px] stroke-[2.3] text-sky-600 transition-colors" />
                   <span className="text-[11px] font-black tracking-tight mt-1 text-sky-700">
-                    চেম্বার
+                    টেলিমেডিসিন
                   </span>
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center transition-all duration-200 group-hover:text-slate-600 group-active:scale-95">
-                  <Building2 className="w-[21px] h-[21px] text-slate-400 stroke-[1.6] group-hover:text-slate-600 transition-colors" />
+                  <Video className="w-[21px] h-[21px] text-slate-400 stroke-[1.6] group-hover:text-slate-600 transition-colors" />
                   <span className="text-[10.5px] font-semibold text-slate-400 tracking-tight mt-1 group-hover:text-slate-600 transition-colors">
-                    চেম্বার
-                  </span>
-                </div>
-              )}
-            </button>
-
-            {/* Tab 4: ওয়ালেট */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('wallet');
-                setShowMobileNav(false);
-              }}
-              className="flex-1 flex flex-col items-center justify-center py-1 group cursor-pointer transition-all duration-200"
-            >
-              {activeTab === 'wallet' ? (
-                <div className="flex flex-col items-center justify-center transition-all duration-200">
-                  <Wallet className="w-[22px] h-[22px] stroke-[2.3] text-sky-600 transition-colors" />
-                  <span className="text-[11px] font-black tracking-tight mt-1 text-sky-700">
-                    ওয়ালেট
-                  </span>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center transition-all duration-200 group-hover:text-slate-600 group-active:scale-95">
-                  <Wallet className="w-[21px] h-[21px] text-slate-400 stroke-[1.6] group-hover:text-slate-600 transition-colors" />
-                  <span className="text-[10.5px] font-semibold text-slate-400 tracking-tight mt-1 group-hover:text-slate-600 transition-colors">
-                    ওয়ালেট
-                  </span>
-                </div>
-              )}
-            </button>
-
-            {/* Tab 5: অন্যান্য */}
-            <button
-              type="button"
-              onClick={() => setShowMobileNav(true)}
-              className="flex-1 flex flex-col items-center justify-center py-1 group cursor-pointer transition-all duration-200"
-            >
-              {['boost', 'packages', 'banner', 'profile', 'telemedicine'].includes(activeTab) || showMobileNav ? (
-                <div className="flex flex-col items-center justify-center transition-all duration-200">
-                  <SlidersHorizontal className="w-[22px] h-[22px] stroke-[2.3] text-sky-600 transition-colors" />
-                  <span className="text-[11px] font-black tracking-tight mt-1 text-sky-700">
-                    অন্যান্য
-                  </span>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center transition-all duration-200 group-hover:text-slate-600 group-active:scale-95">
-                  <SlidersHorizontal className="w-[21px] h-[21px] text-slate-400 stroke-[1.6] group-hover:text-slate-600 transition-colors" />
-                  <span className="text-[10.5px] font-semibold text-slate-400 tracking-tight mt-1 group-hover:text-slate-600 transition-colors">
-                    অন্যান্য
+                    টেলিমেডিসিন
                   </span>
                 </div>
               )}
             </button>
 
           </div>
-        </nav>
+        </nav>,
+            document.body
+          )}
       </div>
 
       {/* ========================================================================= */}

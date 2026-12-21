@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import { 
   Droplet, 
   Search, 
@@ -14,12 +16,13 @@ import {
   AlertTriangle,
   Info,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   LogIn,
   X,
   Loader2,
   Lock
 } from 'lucide-react';
-import DonorRegistrationModal from '@/components/DonorRegistrationModal';
 import DistrictSelectDropdown from '@/components/DistrictSelectDropdown';
 
 interface BloodDonor {
@@ -45,6 +48,234 @@ function toBanglaDigits(str: string | number | null | undefined): string {
   return String(str).replace(/[0-9]/g, (d) => bnDigits[parseInt(d, 10)]);
 }
 
+function formatLastDonatedAgo(dateStr?: string | null): string | null {
+  if (!dateStr) return null;
+  const parsed = new Date(`${dateStr}T00:00:00`);
+  if (isNaN(parsed.getTime())) return null;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.floor(
+    (todayMidnight.getTime() - parsed.getTime()) / (1000 * 60 * 60 * 24)
+  );
+  if (diffDays < 0) return null;
+  if (diffDays === 0) return 'Donated today';
+  if (diffDays === 1) return '1 day ago';
+  if (diffDays < 30) return `${diffDays} days ago`;
+  const months = Math.floor(diffDays / 30);
+  const remDays = diffDays % 30;
+  return remDays > 0 ? `${months}m ${remDays}d ago` : `${months}m ago`;
+}
+
+function WhiteDonationCalendar({
+  value,
+  disabled,
+  onSelectDate,
+}: {
+  value?: string | null;
+  disabled?: boolean;
+  onSelectDate: (dateStr: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
+    today.getDate()
+  ).padStart(2, '0')}`;
+
+  const initialDate = value ? new Date(`${value}T00:00:00`) : today;
+  const [viewYear, setViewYear] = useState(
+    isNaN(initialDate.getTime()) ? today.getFullYear() : initialDate.getFullYear()
+  );
+  const [viewMonth, setViewMonth] = useState(
+    isNaN(initialDate.getTime()) ? today.getMonth() : initialDate.getMonth()
+  );
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      const target = e.target as Node;
+      if (
+        popRef.current &&
+        !popRef.current.contains(target) &&
+        triggerRef.current &&
+        !triggerRef.current.contains(target)
+      ) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const handleToggleOpen = () => {
+    if (!open && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      setCoords({
+        top: rect.bottom + 8,
+        left: Math.max(12, Math.min(rect.left, window.innerWidth - 276)),
+      });
+    }
+    setOpen((prev) => !prev);
+  };
+
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+  const dayLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+  const firstDayOfMonth = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+  const canGoNext =
+    viewYear < today.getFullYear() ||
+    (viewYear === today.getFullYear() && viewMonth < today.getMonth());
+
+  const handlePrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear((y) => y - 1);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (!canGoNext) return;
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear((y) => y + 1);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const formattedDisplay = value
+    ? new Date(`${value}T00:00:00`).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : 'Select Date';
+
+  return (
+    <div className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        onClick={handleToggleOpen}
+        className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/15 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white transition cursor-pointer disabled:opacity-50"
+      >
+        <span>{formattedDisplay}</span>
+        <Calendar className="w-3.5 h-3.5 text-rose-500" />
+      </button>
+
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popRef}
+            style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
+            className="fixed z-[99999] w-[264px] bg-white rounded-2xl border border-slate-200 shadow-2xl p-3 text-slate-900 animate-in fade-in zoom-in-95 duration-150 font-bengali"
+          >
+          {/* Header */}
+          <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-slate-100">
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-extrabold text-slate-900">
+              {monthNames[viewMonth]} {viewYear}
+            </span>
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              disabled={!canGoNext}
+              className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Day Headers */}
+          <div className="grid grid-cols-7 gap-1 text-center mb-1">
+            {dayLabels.map((d) => (
+              <span key={d} className="text-[10px] font-bold text-slate-400">
+                {d}
+              </span>
+            ))}
+          </div>
+
+          {/* Calendar Grid */}
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {Array.from({ length: firstDayOfMonth }).map((_, idx) => (
+              <span key={`empty-${idx}`} />
+            ))}
+            {Array.from({ length: daysInMonth }).map((_, idx) => {
+              const day = idx + 1;
+              const dateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(
+                day
+              ).padStart(2, '0')}`;
+              const isFuture = dateStr > todayStr;
+              const isSelected = value === dateStr;
+              return (
+                <button
+                  key={dateStr}
+                  type="button"
+                  disabled={isFuture}
+                  onClick={() => {
+                    onSelectDate(dateStr);
+                    setOpen(false);
+                  }}
+                  className={`h-7 w-7 mx-auto rounded-full text-[11px] font-bold flex items-center justify-center transition-colors ${
+                    isSelected
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : isFuture
+                      ? 'text-slate-300 cursor-not-allowed'
+                      : 'text-slate-700 hover:bg-rose-50 hover:text-rose-700 cursor-pointer'
+                  }`}
+                >
+                  {day}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Footer Quick Today */}
+          <div className="flex items-center justify-between pt-2.5 mt-2 border-t border-slate-100 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectDate('');
+                setOpen(false);
+              }}
+              className="font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectDate(todayStr);
+                setOpen(false);
+              }}
+              className="font-bold text-rose-600 hover:text-rose-700 cursor-pointer"
+            >
+              Today
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+}
+
 interface UserSessionInfo {
   name: string;
   email: string;
@@ -52,11 +283,15 @@ interface UserSessionInfo {
   district?: string;
   isDonor?: boolean;
   donorStatus?: string;
+  donorName?: string;
   donorBloodGroup?: string;
   donorAvailability?: 'available' | 'unavailable';
+  donorLastDonationDate?: string | null;
+  donorCooldownDaysRemaining?: number;
 }
 
 export default function BloodDonorDirectoryPage() {
+  const router = useRouter();
   const [donors, setDonors] = useState<BloodDonor[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedGroup, setSelectedGroup] = useState('All');
@@ -68,6 +303,7 @@ export default function BloodDonorDirectoryPage() {
   const [loginModalReason, setLoginModalReason] = useState<'register' | 'call'>('call');
   const [isClosingLoginModal, setIsClosingLoginModal] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserSessionInfo | null>(null);
+  const [authChecking, setAuthChecking] = useState(false);
   const [togglingAvailability, setTogglingAvailability] = useState(false);
 
   const closeLoginRequiredModal = () => {
@@ -91,13 +327,53 @@ export default function BloodDonorDirectoryPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setCurrentUser((prev) => (prev ? { ...prev, donorAvailability: newAvailability } : null));
+        setCurrentUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                donorAvailability: data.availability,
+                donorLastDonationDate: data.lastDonationDate,
+                donorCooldownDaysRemaining: data.cooldownDaysRemaining || 0,
+              }
+            : null
+        );
         fetchDonors();
       } else {
         alert(data.error || 'Failed to update donor availability.');
       }
     } catch (err) {
       console.error('Failed to toggle availability:', err);
+    } finally {
+      setTogglingAvailability(false);
+    }
+  };
+
+  const handleUpdateDonationDate = async (dateStr: string) => {
+    try {
+      setTogglingAvailability(true);
+      const res = await fetch('/api/blood/toggle-availability', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastDonationDate: dateStr }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCurrentUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                donorAvailability: data.availability,
+                donorLastDonationDate: data.lastDonationDate,
+                donorCooldownDaysRemaining: data.cooldownDaysRemaining || 0,
+              }
+            : null
+        );
+        fetchDonors();
+      } else {
+        alert(data.error || 'Failed to update donation date.');
+      }
+    } catch (err) {
+      console.error('Failed to update donation date:', err);
     } finally {
       setTogglingAvailability(false);
     }
@@ -112,7 +388,7 @@ export default function BloodDonorDirectoryPage() {
       }
     }
 
-    fetch('/api/auth/me')
+    fetch('/api/auth/me', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data.user) {
@@ -151,13 +427,7 @@ export default function BloodDonorDirectoryPage() {
   }, [showLoginRequiredModal, isRegisterModalOpen]);
 
   const handleRegisterClick = () => {
-    setIsClosingLoginModal(false);
-    if (currentUser) {
-      setIsRegisterModalOpen(true);
-    } else {
-      setLoginModalReason('register');
-      setShowLoginRequiredModal(true);
-    }
+    router.push('/blood/register');
   };
 
   const handleCallLockClick = () => {
@@ -244,85 +514,68 @@ export default function BloodDonorDirectoryPage() {
           {/* Donor Controls / Registration CTA */}
           <div className="pt-2">
             {currentUser?.isDonor ? (
-              <div
-                className={`w-full sm:w-auto inline-flex items-center justify-between sm:justify-start gap-3 px-4 py-2.5 rounded-full backdrop-blur-xl border transition-all duration-300 shadow-xl ${
-                  currentUser.donorAvailability === 'available'
-                    ? 'bg-sky-950/80 border-sky-500/40 text-sky-100 shadow-sky-950/50'
-                    : 'bg-slate-900/90 border-slate-700/60 text-slate-200 shadow-slate-950/50'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`w-2.5 h-2.5 rounded-full ${
+              <div className="w-full sm:w-auto max-w-sm bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 space-y-2.5">
+                {/* Row 1: Last Donated White Calendar + Red Set Available/Unavailable */}
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[11px] font-semibold text-slate-300 shrink-0">Last Donated:</span>
+                    <WhiteDonationCalendar
+                      value={currentUser.donorLastDonationDate}
+                      disabled={togglingAvailability}
+                      onSelectDate={(dateStr) => handleUpdateDonationDate(dateStr)}
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleToggleAvailability(
+                        currentUser.donorAvailability === 'available' ? 'unavailable' : 'available'
+                      )
+                    }
+                    disabled={togglingAvailability}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50 shrink-0 ${
                       currentUser.donorAvailability === 'available'
-                        ? 'bg-sky-400 animate-pulse ring-4 ring-sky-400/20'
-                        : 'bg-amber-400 ring-4 ring-amber-400/20'
+                        ? 'bg-rose-500/20 hover:bg-rose-500/35 text-rose-100 border border-rose-400/40'
+                        : 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
                     }`}
-                  ></span>
-                  <span className="text-xs font-bold text-slate-100">
-                    Status:{' '}
-                    <strong
-                      className={
-                        currentUser.donorAvailability === 'available'
-                          ? 'text-sky-300 font-extrabold'
-                          : 'text-amber-300 font-extrabold'
-                      }
-                    >
-                      {currentUser.donorAvailability === 'available' ? 'Available' : 'Unavailable'}
-                    </strong>
+                  >
+                    {togglingAvailability
+                      ? '...'
+                      : currentUser.donorAvailability === 'available'
+                      ? 'Set Unavailable'
+                      : 'Set Available'}
+                  </button>
+                </div>
+
+                {/* Row 2: Circular Blood Group + Donor Name + Edit Profile */}
+                <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-white/10">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     {currentUser.donorBloodGroup && (
-                      <span
-                        className={`ml-2 px-2.5 py-0.5 rounded-full font-black text-[11px] border ${
-                          currentUser.donorAvailability === 'available'
-                            ? 'bg-sky-500/20 text-sky-200 border-sky-400/30'
-                            : 'bg-amber-500/20 text-amber-200 border-amber-400/30'
-                        }`}
-                      >
+                      <span className="w-8 h-8 rounded-full bg-rose-600 text-white font-black text-xs flex items-center justify-center shrink-0">
                         {currentUser.donorBloodGroup}
                       </span>
                     )}
-                  </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        {currentUser.donorName || currentUser.name}
+                      </p>
+                      {formatLastDonatedAgo(currentUser.donorLastDonationDate) && (
+                        <p className="text-[10.5px] text-rose-500 font-semibold leading-tight">
+                          {formatLastDonatedAgo(currentUser.donorLastDonationDate)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => router.push('/blood/register?mode=edit')}
+                    className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 text-[11px] font-bold border border-white/15 transition cursor-pointer shrink-0"
+                  >
+                    Edit Profile
+                  </button>
                 </div>
-
-                <div
-                  className={`h-4 w-px hidden sm:block ${
-                    currentUser.donorAvailability === 'available'
-                      ? 'bg-sky-500/30'
-                      : 'bg-slate-700/60'
-                  }`}
-                ></div>
-
-                {currentUser.donorAvailability === 'available' ? (
-                  <button
-                    onClick={() => handleToggleAvailability('unavailable')}
-                    disabled={togglingAvailability}
-                    className="px-4 py-1.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-400/40 text-[11px] font-extrabold tracking-wide transition-all duration-200 ease-out hover:scale-105 active:scale-90 active:ring-4 active:ring-sky-400/30 touch-manipulation select-none disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {togglingAvailability ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-300" />
-                        <span>Updating...</span>
-                      </>
-                    ) : (
-                      <span>Set Unavailable</span>
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleToggleAvailability('available')}
-                    disabled={togglingAvailability}
-                    className="px-4 py-1.5 rounded-full bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-[11px] tracking-wide transition-all duration-200 ease-out hover:scale-105 active:scale-90 active:ring-4 active:ring-sky-400/40 touch-manipulation select-none disabled:opacity-50 shadow-md shadow-sky-950/60 flex items-center gap-1.5"
-                  >
-                    {togglingAvailability ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                        <span>Updating...</span>
-                      </>
-                    ) : (
-                      <span>Set Available</span>
-                    )}
-                  </button>
-                )}
               </div>
             ) : (
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
@@ -351,7 +604,7 @@ export default function BloodDonorDirectoryPage() {
       </section>
 
       {/* 2. SEARCH & FILTER SECTION */}
-      <section id="search-filter-section" className="glass-nuvica p-6 rounded-3xl space-y-4">
+      <section id="search-filter-section" className="relative z-30 glass-nuvica p-6 rounded-3xl space-y-4">
 
         {/* Blood Group Quick Pills */}
         <div className="space-y-2">
@@ -386,6 +639,7 @@ export default function BloodDonorDirectoryPage() {
               value={selectedDistrict}
               onChange={(dist) => setSelectedDistrict(dist)}
               label="রক্তদাতার জেলা"
+              accent="rose"
             />
           </div>
 
@@ -446,7 +700,7 @@ export default function BloodDonorDirectoryPage() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3].map((i) => (
               <div key={i} className="card-nuvica animate-pulse space-y-4">
                 <div className="h-6 bg-slate-200 rounded-xl w-3/4"></div>
@@ -492,7 +746,7 @@ export default function BloodDonorDirectoryPage() {
           </div>
         ) : (
           /* DONOR CARDS GRID */
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {donors.map((donor) => {
               const isAvailable = donor.availability === 'available';
 
@@ -519,17 +773,15 @@ export default function BloodDonorDirectoryPage() {
                         </div>
                       </div>
 
-                      {/* Availability Badge */}
+                      {/* Availability Indicator (Minimal Dot + Text, No Box) */}
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
-                          isAvailable
-                            ? 'bg-sky-100 text-sky-800 border border-sky-200'
-                            : 'bg-amber-100 text-amber-800 border border-amber-200'
+                        className={`inline-flex items-center gap-1.5 text-[11.5px] font-extrabold shrink-0 ${
+                          isAvailable ? 'text-sky-700' : 'text-rose-600'
                         }`}
                       >
                         <span
-                          className={`w-2 h-2 rounded-full ${
-                            isAvailable ? 'bg-sky-500 animate-pulse' : 'bg-amber-500'
+                          className={`w-2 h-2 rounded-full animate-pulse ${
+                            isAvailable ? 'bg-sky-500' : 'bg-rose-600'
                           }`}
                         ></span>
                         {isAvailable ? 'Available' : 'Unavailable'}
@@ -537,37 +789,35 @@ export default function BloodDonorDirectoryPage() {
                     </div>
 
                     {/* Donor Details Card Box */}
-                    <div className="bg-sky-50/60 p-3.5 rounded-2xl border border-sky-100/80 text-xs text-slate-700">
+                    <div className="bg-rose-50/40 p-3.5 rounded-2xl border border-rose-100/80 text-xs text-slate-700">
                       <div className="flex items-center gap-2">
                         <MapPin className="w-4 h-4 text-rose-600 shrink-0" />
-                        <div>
-                          <strong className="text-nuvicaNavy-900">{donor.area}</strong>
-                          <span className="text-slate-500"> ({donor.address})</span>
-                        </div>
+                        <strong className="text-nuvicaNavy-900">
+                          {donor.address && donor.area && !donor.address.includes(donor.area)
+                            ? `${donor.area}, ${donor.address}`
+                            : donor.address || donor.area}
+                        </strong>
                       </div>
                     </div>
                   </div>
 
-                  {/* Call Button (Original Red Gradient Design with Auth Modal Trigger) */}
-                  {currentUser ? (
+                  {/* Call Button OR Last Donated Info when Unavailable */}
+                  {!isAvailable ? (
+                    <div className="w-full py-3.5 px-5 rounded-full bg-slate-100 border border-slate-200/80 text-slate-600 font-bold text-xs sm:text-sm flex items-center justify-center gap-2">
+                      <Calendar className="w-4 h-4 text-rose-500 shrink-0" />
+                      <span>
+                        {formatLastDonatedAgo(donor.lastDonationDate)
+                          ? `Last Donated: ${formatLastDonatedAgo(donor.lastDonationDate)}`
+                          : 'Currently Unavailable'}
+                      </span>
+                    </div>
+                  ) : currentUser && !(donor as any).isPhoneMasked ? (
                     <a
-                      href={isAvailable ? `tel:${donor.phone}` : undefined}
-                      className={`relative group/btn w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full font-extrabold text-xs sm:text-sm tracking-wide transition-all duration-300 ease-out overflow-hidden cursor-pointer ${
-                        isAvailable
-                          ? 'bg-gradient-to-r from-rose-600 via-rose-500 to-red-600 hover:from-rose-700 hover:via-rose-600 hover:to-red-700 text-white shadow-sm hover:shadow-md shadow-rose-600/15 hover:shadow-rose-600/25 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] border border-rose-400/30'
-                          : 'bg-slate-200 text-slate-500 hover:bg-slate-300 cursor-not-allowed border border-slate-300/60'
-                      }`}
+                      href={`tel:${(donor.phone || '').replace(/[^\d+]/g, '')}`}
+                      className="relative group/btn w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full font-extrabold text-xs sm:text-sm tracking-wide transition-all duration-300 ease-out overflow-hidden cursor-pointer bg-gradient-to-r from-rose-600 via-rose-500 to-red-600 hover:from-rose-700 hover:via-rose-600 hover:to-red-700 text-white shadow-sm hover:shadow-md shadow-rose-600/15 hover:shadow-rose-600/25 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] border border-rose-400/30"
                     >
-                      {/* Light Reflection Glare Sweep */}
-                      {isAvailable && (
-                        <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-1000 ease-in-out pointer-events-none" />
-                      )}
-
-                      {/* Micro-animated Phone Icon */}
-                      <Phone className={`w-4 h-4 fill-current shrink-0 transition-transform duration-300 ${
-                        isAvailable ? 'group-hover/btn:-rotate-12 group-hover/btn:scale-110 text-white' : 'text-slate-400'
-                      }`} />
-                      
+                      <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-1000 ease-in-out pointer-events-none" />
+                      <Phone className="w-4 h-4 fill-current shrink-0 transition-transform duration-300 group-hover/btn:-rotate-12 group-hover/btn:scale-110 text-white" />
                       <span className="relative z-10">Call Donor</span>
                     </a>
                   ) : (
@@ -593,7 +843,7 @@ export default function BloodDonorDirectoryPage() {
       <section className="p-4 rounded-2xl bg-white/70 backdrop-blur-md border border-slate-200/80 text-slate-500 text-xs font-semibold flex items-start gap-3">
         <Info className="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          <strong className="text-slate-700">Disclaimer:</strong> CD Doctors provides this directory to help connect people seeking blood with registered donors in Chuadanga. Donor availability may change over time, and users should confirm availability directly with the donor before making hospital or travel arrangements.
+          <strong className="text-slate-700">Disclaimer:</strong> CD Doctors provides this directory to help connect people seeking blood with registered donors across Bangladesh. Donor availability may change over time, and users should confirm availability directly with the donor before making hospital or travel arrangements.
         </p>
       </section>
 
@@ -674,25 +924,6 @@ export default function BloodDonorDirectoryPage() {
           </div>
         </div>
       )}
-
-      {/* REGISTRATION MODAL */}
-      <DonorRegistrationModal
-        isOpen={isRegisterModalOpen}
-        onClose={() => setIsRegisterModalOpen(false)}
-        currentUser={
-          currentUser
-            ? {
-                ...currentUser,
-                district: currentUser.district || selectedDistrict || 'চুয়াডাঙ্গা',
-              }
-            : selectedDistrict
-            ? { name: '', email: '', phone: '', district: selectedDistrict }
-            : null
-        }
-        onSuccess={() => {
-          fetchDonors();
-        }}
-      />
     </div>
   );
 }

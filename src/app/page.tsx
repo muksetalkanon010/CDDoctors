@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { db } from '@/lib/db';
+import { getCachedHomeData } from '@/lib/cachedData';
 import { MapPin, ArrowUpRight, Phone, Building2, Stethoscope } from 'lucide-react';
 import HeroHospitalSlider from '@/components/HeroHospitalSlider';
 import HomeHospitalCarousel from '@/components/HomeHospitalCarousel';
@@ -8,140 +8,16 @@ import HomeDoctorCarousel from '@/components/HomeDoctorCarousel';
 import StatCards from '@/components/StatCards';
 import PatientSignupBanner from '@/components/PatientSignupBanner';
 import HomeCategoryGrid from '@/components/HomeCategoryGrid';
-import { FALLBACK_HOSPITALS, FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const userDistrict: string | null = null;
-  let registeredHospitals: any[] = [];
-  let registeredDoctors: any[] = [];
-  let doctorCount = 0;
-  let bloodDonorCount = 0;
-
-  try {
-    const [hospitals, doctors, dCount, bCount] = await Promise.all([
-      db.hospital.findMany({
-        where: {
-          status: { in: ['ACTIVE', 'APPROVED'] },
-          ...(userDistrict
-            ? {
-                OR: [
-                  { district: { nameBn: userDistrict } },
-                  { address: { contains: userDistrict } },
-                  { name: { contains: userDistrict } },
-                ],
-              }
-            : {}),
-        },
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          hospitalType: true,
-          address: true,
-          phone: true,
-          emergencyPhone: true,
-          updatedAt: true,
-          isFeatured: true,
-          status: true,
-          districtId: true,
-          facilities: { select: { id: true, facilityName: true } },
-          _count: { select: { doctors: true } },
-        },
-        orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
-      }),
-      db.doctor.findMany({
-        where: {
-          status: 'ACTIVE',
-          ...(userDistrict
-            ? {
-                OR: [
-                  { hospital: { district: { nameBn: userDistrict } } },
-                  { hospital: { address: { contains: userDistrict } } },
-                  { schedules: { some: { district: { contains: userDistrict } } } },
-                ],
-              }
-            : {}),
-        },
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          degrees: true,
-          specialization: true,
-          bmdcNumber: true,
-          experienceYears: true,
-          consultationFee: true,
-          chamberRoom: true,
-          phone: true,
-          createdAt: true,
-          isTelemedicineAvailable: true,
-          telemedicineFee: true,
-          status: true,
-          hospitalId: true,
-          departmentId: true,
-          hospital: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              address: true,
-              phone: true,
-            },
-          },
-          department: {
-            select: {
-              id: true,
-              nameBn: true,
-              nameEn: true,
-            },
-          },
-          schedules: {
-            select: {
-              id: true,
-              dayOfWeek: true,
-              startTime: true,
-              endTime: true,
-              chamberName: true,
-              chamberAddress: true,
-              roomNumber: true,
-              district: true,
-              consultationFee: true,
-              isTelemedicine: true,
-            },
-          },
-        },
-        orderBy: { experienceYears: 'desc' },
-      }),
-      db.doctor.count(),
-      db.bloodDonor.count({ where: { status: 'approved' } }),
-    ]);
-
-    registeredHospitals = (hospitals || []).map((h: any) => {
-      const v = h.updatedAt ? new Date(h.updatedAt).getTime() : 1;
-      return {
-        ...h,
-        logoUrl: `/api/media/image?type=hospital-logo&id=${encodeURIComponent(h.id)}&v=${v}`,
-        coverUrl: `/api/media/image?type=hospital-cover&id=${encodeURIComponent(h.id)}&v=${v}`,
-      };
-    });
-    registeredDoctors = (doctors || []).map((d: any) => {
-      const v = d.createdAt ? new Date(d.createdAt).getTime() : 1;
-      return {
-        ...d,
-        photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(d.id)}&v=${v}`,
-      };
-    });
-    doctorCount = dCount;
-    bloodDonorCount = bCount;
-  } catch (err) {
-    console.error('Error fetching homepage data, using static fallback:', err);
-    registeredHospitals = FALLBACK_HOSPITALS;
-    registeredDoctors = FALLBACK_DOCTORS;
-    doctorCount = FALLBACK_DOCTORS.length;
-    bloodDonorCount = 12;
-  }
+  const {
+    registeredHospitals,
+    registeredDoctors,
+    doctorCount,
+    bloodDonorCount,
+  } = await getCachedHomeData();
 
   return (
     <div className="min-h-screen bg-white space-y-6 sm:space-y-12 pb-16 lg:pb-[96px] pt-0 md:pt-3">

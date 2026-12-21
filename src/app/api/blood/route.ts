@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { FALLBACK_DONORS } from '@/lib/staticHospitalData';
+import { getDonorCooldownInfo } from '@/lib/bloodDonorCooldown';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -86,7 +87,10 @@ export async function GET(request: Request) {
         ],
       });
 
-      donors = dbDonors || [];
+      donors = (dbDonors || []).map((d: any) => ({
+        ...d,
+        availability: getDonorCooldownInfo(d.lastDonationDate, d.availability).effectiveAvailability,
+      }));
     } catch (err) {
       dbFailed = true;
       console.error('Error querying blood donors from DB:', err);

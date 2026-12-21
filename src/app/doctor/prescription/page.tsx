@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
@@ -68,20 +68,29 @@ function DoctorPrescriptionContent() {
   const searchParams = useSearchParams();
   const docIdParam = searchParams.get('doctorId');
   const aptIdParam = searchParams.get('appointmentId');
+  const nameParam = searchParams.get('name');
   const phoneParam = searchParams.get('phone');
+  const ageParam = searchParams.get('age');
+  const genderParam = searchParams.get('gender');
+  const serialParam = searchParams.get('serial');
+  const dateParam = searchParams.get('date');
+
+  const normalizeGender = (g?: string | null) =>
+    g && g.trim().toUpperCase() === 'FEMALE' ? 'FEMALE' : 'MALE';
 
   // Doctor & Appointment Context
   const [doctor, setDoctor] = useState<any>(null);
   const [doctorId, setDoctorId] = useState<string>(docIdParam || '');
   const [appointmentId, setAppointmentId] = useState<string>(aptIdParam || '');
   const [loading, setLoading] = useState(true);
+  const [selectedChamberId, setSelectedChamberId] = useState<string>('');
 
   // Patient Header Information
-  const [patientName, setPatientName] = useState('');
-  const [patientPhone, setPatientPhone] = useState(phoneParam || '');
-  const [patientAge, setPatientAge] = useState('');
-  const [patientGender, setPatientGender] = useState('MALE');
-  const [patientSerial, setPatientSerial] = useState<string | number>('');
+  const [patientName, setPatientName] = useState(nameParam || '');
+  const [patientPhone, setPatientPhone] = useState(phoneParam && phoneParam !== 'N/A' ? phoneParam : '');
+  const [patientAge, setPatientAge] = useState(ageParam || '');
+  const [patientGender, setPatientGender] = useState(normalizeGender(genderParam));
+  const [patientSerial, setPatientSerial] = useState<string | number>(serialParam || '');
 
   // Vitals State
   const [patientWeight, setPatientWeight] = useState('');
@@ -107,11 +116,12 @@ function DoctorPrescriptionContent() {
       genericName: '',
       form: 'Tab.',
       strength: '',
-      dosage: '১+০+১',
-      duration: '৭ দিন',
-      instruction: 'খাবারের পর'
+      dosage: '',
+      duration: '',
+      instruction: ''
     }
   ]);
+  const [medSteps, setMedSteps] = useState<Record<string, 'dosage' | 'duration' | 'instruction' | 'done'>>({});
 
   // Bottom Section (Advice & Next Visit)
   const [adviceList, setAdviceList] = useState<string[]>([]);
@@ -138,10 +148,11 @@ function DoctorPrescriptionContent() {
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [savedPrescriptionData, setSavedPrescriptionData] = useState<any>(null);
   const [saving, setSaving] = useState(false);
+  const [mobileSection, setMobileSection] = useState<'clinical' | 'rx' | 'advice'>('clinical');
 
   // Fast Quick Chips Constants
   const DOSAGE_PRESETS = ['১+০+১', '১+১+১', '০+০+১', '১+০+০', '০+১+০', '১/২+০+১/২', '১ চামচ ৩ বার', '২ চামচ ৩ বার', '১ পাফ ২ বার'];
-  const DURATION_PRESETS = ['৩ দিন', '৫ দিন', '৭ দিন', '১০ দিন', '১৪ দিন', '১ মাস', 'চলবে'];
+  const DURATION_PRESETS = ['১ দিন', '৩ দিন', '৫ দিন', '৭ দিন', '১০ দিন', '১৪ দিন', '১ মাস', 'চলবে'];
   const INSTRUCTION_PRESETS = ['খাবারের পর', 'খাবারের আগে', 'ভরা পেটে', 'খাওয়ার মাঝে', 'ঘুমানোর আগে', 'জ্বর বা ব্যথা থাকলে'];
   const FORM_TYPES = ['Tab.', 'Cap.', 'Syr.', 'Inj.', 'Drops', 'Inhaler', 'Susp.', 'Oint.', 'Supp.', 'Powder'];
   const SYMPTOM_PRESETS = ['জ্বর', 'সর্দি ও কাশি', 'গলা ব্যথা', 'গ্যাস্ট্রিক ও বুকজ্বালা', 'পেটব্যথা', 'পাতলা পায়খানা', 'মাথাব্যথা', 'গায়ে ব্যথা', 'দুর্বলতা', 'চুলকানি'];
@@ -171,15 +182,16 @@ function DoctorPrescriptionContent() {
 
         // If Appointment ID is present, fetch appointment details to auto-fill
         if (aptIdParam && currentDocId) {
-          const aptRes = await fetch(`/api/doctor/appointments/list?doctorId=${currentDocId}`);
+          const dateQuery = dateParam ? `&date=${encodeURIComponent(dateParam)}` : '';
+          const aptRes = await fetch(`/api/doctor/appointments/list?doctorId=${currentDocId}${dateQuery}`);
           const aptData = await aptRes.json();
           if (aptData.appointments) {
             const apt = aptData.appointments.find((a: any) => a.id === aptIdParam);
             if (apt) {
               setPatientName(apt.patientName || '');
-              setPatientPhone(apt.patientPhone || '');
+              setPatientPhone(apt.patientPhone && apt.patientPhone !== 'N/A' ? apt.patientPhone : '');
               setPatientAge(apt.patientAge ? apt.patientAge.toString() : '');
-              setPatientGender(apt.patientGender || 'MALE');
+              setPatientGender(normalizeGender(apt.patientGender));
               setPatientSerial(apt.serialNumber || '');
               if (apt.visitReason) {
                 setChiefComplaints([apt.visitReason]);
@@ -204,6 +216,119 @@ function DoctorPrescriptionContent() {
     }
     loadInitialData();
   }, [docIdParam, aptIdParam]);
+
+  // Multi-Chamber Pad List derived from Doctor Schedules + Primary Hospital
+  const chamberList = useMemo(() => {
+    if (!doctor) return [];
+    const map = new Map<string, {
+      id: string;
+      name: string;
+      address: string;
+      phone: string;
+      room: string;
+      days: number[];
+      startTime: string;
+      endTime: string;
+    }>();
+
+    const schedules = Array.isArray(doctor.schedules) ? doctor.schedules : [];
+    for (const s of schedules) {
+      const key = s.hospital?.id || s.hospitalId || s.chamberName || doctor.hospital?.id || 'primary';
+      const name = s.hospital?.name || s.chamberName || doctor.hospital?.name || 'প্রাইমারি চেম্বার';
+      const address = s.hospital?.address || s.chamberAddress || doctor.chamberAddress || '';
+      const phone = s.hospital?.phone || doctor.phone || '';
+      const room = s.roomNumber || doctor.chamberRoom || '';
+      const existing = map.get(key);
+      if (existing) {
+        existing.days.push(Number(s.dayOfWeek));
+      } else {
+        map.set(key, {
+          id: key,
+          name,
+          address,
+          phone,
+          room,
+          days: [Number(s.dayOfWeek)],
+          startTime: s.startTime || '',
+          endTime: s.endTime || '',
+        });
+      }
+    }
+
+    if (map.size === 0) {
+      map.set(doctor.hospital?.id || 'primary', {
+        id: doctor.hospital?.id || 'primary',
+        name: doctor.hospital?.name || doctor.chamberAddress || 'প্রাইমারি চেম্বার',
+        address: doctor.hospital?.address || doctor.chamberAddress || '',
+        phone: doctor.hospital?.phone || doctor.phone || '',
+        room: doctor.chamberRoom || '',
+        days: [],
+        startTime: '',
+        endTime: '',
+      });
+    }
+
+    const dayNamesBn: Record<number, string> = {
+      6: 'শনিবার', 0: 'রবিবার', 1: 'সোমবার', 2: 'মঙ্গলবার',
+      3: 'বুধবার', 4: 'বৃহস্পতিবার', 5: 'শুক্রবার',
+    };
+    const allDays = [6, 0, 1, 2, 3, 4, 5];
+
+    return Array.from(map.values()).map((c) => {
+      const activeSet = new Set(c.days);
+      const closedDays = c.days.length > 0
+        ? allDays.filter((d) => !activeSet.has(d)).map((d) => dayNamesBn[d])
+        : ['শুক্রবার'];
+      const closedLine =
+        c.days.length === 0
+          ? 'শুক্রবার বন্ধ'
+          : closedDays.length === 0
+          ? 'প্রতিদিন খোলা'
+          : closedDays.length <= 2
+          ? `${closedDays.join(', ')} বন্ধ`
+          : `খোলা: ${c.days.map((d) => dayNamesBn[d]).join(', ')}`;
+      const timeLine =
+        c.startTime && c.endTime
+          ? `${toBanglaDigits(c.startTime)} - ${toBanglaDigits(c.endTime)}`
+          : 'বিকাল ৫টা হতে রাত ১০টা';
+
+      return {
+        id: c.id,
+        name: c.name,
+        address: c.address,
+        phone: c.phone,
+        room: c.room,
+        timeLine,
+        closedLine,
+      };
+    });
+  }, [doctor]);
+
+  useEffect(() => {
+    if (chamberList.length === 0) return;
+    try {
+      const savedId = localStorage.getItem('cd_rx_active_chamber');
+      if (savedId && chamberList.some((c) => c.id === savedId)) {
+        setSelectedChamberId(savedId);
+        return;
+      }
+    } catch {}
+    setSelectedChamberId((prev) =>
+      prev && chamberList.some((c) => c.id === prev) ? prev : chamberList[0].id
+    );
+  }, [chamberList]);
+
+  const activeChamber = useMemo(
+    () => chamberList.find((c) => c.id === selectedChamberId) || chamberList[0] || null,
+    [chamberList, selectedChamberId]
+  );
+
+  const handleSelectChamber = (id: string) => {
+    setSelectedChamberId(id);
+    try {
+      localStorage.setItem('cd_rx_active_chamber', id);
+    } catch {}
+  };
 
   // 2. Fetch Patient History when Phone changes
   const fetchPatientHistory = useCallback(async (phoneToSearch: string) => {
@@ -248,18 +373,20 @@ function DoctorPrescriptionContent() {
       setInvestigations(tpl.investigations);
     }
     if (tpl.medicines && tpl.medicines.length > 0) {
-      setMedicines(
-        tpl.medicines.map((m, idx) => ({
-          id: `tpl-med-${idx}-${Date.now()}`,
-          brandName: m.brandName,
-          genericName: m.genericName || '',
-          form: m.form || 'Tab.',
-          strength: m.strength || '',
-          dosage: m.dosage || '১+০+১',
-          duration: m.duration || '৭ দিন',
-          instruction: m.instruction || 'খাবারের পর'
-        }))
-      );
+      const nextMeds = tpl.medicines.map((m, idx) => ({
+        id: `tpl-med-${idx}-${Date.now()}`,
+        brandName: m.brandName,
+        genericName: m.genericName || '',
+        form: m.form || 'Tab.',
+        strength: m.strength || '',
+        dosage: m.dosage || '১+০+১',
+        duration: m.duration || '৭ দিন',
+        instruction: m.instruction || 'খাবারের পর'
+      }));
+      setMedicines(nextMeds);
+      const nextSteps: Record<string, 'done'> = {};
+      nextMeds.forEach((m) => { nextSteps[m.id] = 'done'; });
+      setMedSteps(nextSteps);
     }
     if (tpl.advice && tpl.advice.length > 0) {
       setAdviceList(tpl.advice);
@@ -268,17 +395,18 @@ function DoctorPrescriptionContent() {
 
   // 4. Medicine Rows Manipulation
   const handleAddMedicineRow = () => {
+    const newId = `med-${Date.now()}`;
     setMedicines((prev) => [
       ...prev,
       {
-        id: `med-${Date.now()}`,
+        id: newId,
         brandName: '',
         genericName: '',
         form: 'Tab.',
         strength: '',
-        dosage: '১+০+১',
-        duration: '৭ দিন',
-        instruction: 'খাবারের পর'
+        dosage: '',
+        duration: '',
+        instruction: ''
       }
     ]);
   };
@@ -292,11 +420,12 @@ function DoctorPrescriptionContent() {
           genericName: '',
           form: 'Tab.',
           strength: '',
-          dosage: '১+০+১',
-          duration: '৭ দিন',
-          instruction: 'খাবারের পর'
+          dosage: '',
+          duration: '',
+          instruction: ''
         }
       ]);
+      setMedSteps({});
       return;
     }
     setMedicines((prev) => prev.filter((m) => m.id !== id));
@@ -311,6 +440,7 @@ function DoctorPrescriptionContent() {
   };
 
   const handleSelectMedicineResult = (index: number, item: MedicineItem) => {
+    const targetId = medicines[index]?.id;
     setMedicines((prev) => {
       const updated = [...prev];
       updated[index] = {
@@ -319,12 +449,15 @@ function DoctorPrescriptionContent() {
         genericName: item.genericName,
         form: item.form,
         strength: item.strength,
-        dosage: item.defaultDosage || updated[index].dosage || '১+০+১',
-        duration: item.defaultDuration || updated[index].duration || '৭ দিন',
-        instruction: item.defaultInstruction || updated[index].instruction || 'খাবারের পর'
+        dosage: updated[index].dosage || '',
+        duration: updated[index].duration || '',
+        instruction: updated[index].instruction || ''
       };
       return updated;
     });
+    if (targetId) {
+      setMedSteps((prev) => ({ ...prev, [targetId]: 'dosage' }));
+    }
     setActiveSearchIndex(null);
     setSearchQuery('');
   };
@@ -528,82 +661,69 @@ function DoctorPrescriptionContent() {
       {/* ========================================================================= */}
       {/* 1. ULTRA-MINIMAL TOP CLINICAL HEADER                                      */}
       {/* ========================================================================= */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-2.5 flex items-center justify-between shadow-2xs">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
         
-        {/* Left: Back & Doctor Summary */}
-        <div className="flex items-center gap-3">
+        {/* Left: Clean Back & Title */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
+            type="button"
             onClick={() => router.back()}
-            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title="ফিরে যান"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-2">
-            <div>
-              <div className="flex items-center gap-1.5 leading-none">
-                <span className="font-black text-sm text-slate-950">{doctor?.name || 'ডাক্তার'}</span>
-                <OfficialVerifiedBadge className="w-4 h-4 shrink-0" />
-                <span className="text-[10px] font-bold text-slate-400 font-mono hidden sm:inline">
-                  {doctor?.bmdcNumber ? `[BMDC: ${doctor.bmdcNumber}]` : ''}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 font-medium pt-0.5">
-                {venueName} {doctor?.chamberRoom ? `• ${doctor.chamberRoom}` : ''}
-              </p>
-            </div>
-          </div>
+          <h1 className="font-bold text-sm sm:text-base text-nuvicaNavy-950 tracking-tight truncate">
+            Prescription
+          </h1>
         </div>
 
-        {/* Right: Master Control Actions */}
-        <div className="flex items-center gap-2">
-          
-          {/* Patient History Badge */}
+        {/* Right: Clean Non-Wrapping Actions */}
+        <div className="flex items-center gap-1.5 shrink-0">
           {patientPhone && (
             <button
+              type="button"
               onClick={() => {
                 fetchPatientHistory(patientPhone);
                 setHistoryDrawerOpen(true);
               }}
-              className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1.5 transition border border-indigo-200/80 cursor-pointer"
-              title="এই রোগীর পূর্বের প্রেসক্রিপশন"
+              className="w-8 h-8 sm:w-auto sm:px-3 sm:py-1.5 rounded-xl bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              title="পূর্বের হিস্ট্রি"
             >
               <History className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">পূর্বের হিস্ট্রি</span>
+              <span className="hidden md:inline">হিস্ট্রি</span>
             </button>
           )}
 
-          {/* Assistant Desk Link */}
           {doctorId && (
             <Link
               href={`/doctor/assistant?doctorId=${doctorId}`}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition hidden sm:flex items-center gap-1"
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors hidden md:flex items-center gap-1"
             >
               <Clock className="w-3.5 h-3.5 text-slate-400" />
               <span>সহকারী ডেস্ক</span>
             </Link>
           )}
 
-          {/* Clear Form */}
           <button
+            type="button"
             onClick={handleResetForm}
-            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 flex items-center justify-center transition cursor-pointer"
-            title="নতুন প্রেসক্রিপশন শুরু করুন (রিসেট)"
+            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
+            title="নতুন প্রেসক্রিপশন (রিসেট)"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
 
-          {/* Save & Print Button */}
           <button
+            type="button"
             onClick={handleSaveAndPrint}
             disabled={saving}
-            className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow-xs active:scale-95 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3 sm:px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.97] text-white font-bold text-xs transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'প্রিন্ট ও সেভ (A4)'}</span>
+            <span>{saving ? 'সেভ হচ্ছে...' : 'Save & Print'}</span>
           </button>
-
         </div>
 
       </header>
@@ -611,57 +731,78 @@ function DoctorPrescriptionContent() {
       {/* ========================================================================= */}
       {/* 2. MAIN CLINICAL WORKSPACE                                                */}
       {/* ========================================================================= */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 space-y-3.5">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-4 pb-20 lg:pb-8 space-y-3">
         
-        {/* ========================================================================= */}
-        {/* 🌟 1-CLICK DISEASE TEMPLATES (Sleek Minimal Pill Bar)                     */}
-        {/* ========================================================================= */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <div className="flex items-center gap-1 text-[11px] font-black text-slate-400 uppercase tracking-wider shrink-0 pl-1">
-            <Sparkles className="w-3 h-3 text-amber-500" />
-            <span>টেমপ্লেট:</span>
+        {/* 1-Click Chamber / Hospital Pad Switcher */}
+        {chamberList.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            <span className="text-[11px] font-semibold text-slate-400 shrink-0 pr-0.5">
+              চেম্বার:
+            </span>
+            {chamberList.map((ch) => {
+              const isSelected = activeChamber?.id === ch.id;
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => handleSelectChamber(ch.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer border shrink-0 ${
+                    isSelected
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-white hover:bg-sky-50 text-slate-600 hover:text-sky-800 border-slate-200/80'
+                  }`}
+                >
+                  {ch.name}
+                </button>
+              );
+            })}
           </div>
+        )}
+
+        {/* 1-Click Disease Templates (Hidden Scrollbar) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <span className="text-[11px] font-semibold text-slate-400 shrink-0 pr-0.5">
+            টেমপ্লেট:
+          </span>
 
           {templates.map((tpl) => (
             <button
               key={tpl.id}
+              type="button"
               onClick={() => handleApplyTemplate(tpl)}
-              className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer border flex items-center gap-1 ${
+              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer border shrink-0 ${
                 selectedTemplateId === tpl.id
-                  ? 'bg-sky-900 text-white border-sky-900 shadow-xs'
-                  : 'bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-900 border-slate-200/90 shadow-2xs'
+                  ? 'bg-sky-600 text-white border-sky-600'
+                  : 'bg-white hover:bg-sky-50 text-slate-600 hover:text-sky-800 border-slate-200/80'
               }`}
             >
-              <span>{tpl.title.split('(')[0].trim()}</span>
+              {tpl.title.split('(')[0].trim()}
             </button>
           ))}
 
           <button
+            type="button"
             onClick={() => setSaveTemplateModalOpen(true)}
-            className="px-2.5 py-1 rounded-xl text-xs font-bold text-sky-700 hover:bg-sky-50 transition border border-dashed border-sky-300 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg text-[11.5px] font-semibold text-sky-600 hover:bg-sky-50 transition-colors border border-dashed border-sky-300 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            + টেমপ্লেট সেভ
+            + সেভ
           </button>
         </div>
 
-        {/* ========================================================================= */}
-        {/* 👤 COMPACT PATIENT & VITALS BAR (Clean Minimal Single Card)              */}
-        {/* ========================================================================= */}
-        <div className="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/90 shadow-2xs space-y-2.5">
+        {/* Compact Patient & Vitals Card (2 crisp rows on mobile) */}
+        <div className="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 space-y-2.5">
           
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            
-            {/* Serial / Code Badge (if linked) */}
+          <div className="grid grid-cols-12 gap-2 items-center">
             {patientSerial && (
-              <div className="sm:col-span-1 flex items-center justify-center">
-                <span className="w-full py-1.5 rounded-xl bg-sky-50 text-sky-800 font-black text-xs text-center border border-sky-200">
+              <div className="col-span-2 sm:col-span-1">
+                <span className="block w-full py-2 rounded-xl bg-sky-50 text-sky-700 font-bold text-xs text-center">
                   #{toBanglaDigits(patientSerial)}
                 </span>
               </div>
             )}
 
             {/* Patient Name */}
-            <div className={patientSerial ? 'sm:col-span-4' : 'sm:col-span-5'}>
+            <div className={patientSerial ? 'col-span-10 sm:col-span-4' : 'col-span-12 sm:col-span-4'}>
               <div className="relative">
                 <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -669,66 +810,70 @@ function DoctorPrescriptionContent() {
                   placeholder="রোগীর নাম *"
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-slate-50/50 focus:bg-white focus:outline-none focus:border-sky-500 transition"
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200/80 text-xs font-semibold text-slate-900 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-500 transition-colors"
                   required
                 />
               </div>
             </div>
 
             {/* Mobile */}
-            <div className="sm:col-span-3">
+            <div className="col-span-5 sm:col-span-3">
               <div className="relative">
-                <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="tel"
-                  placeholder="মোবাইল নম্বর *"
+                  placeholder="মোবাইল *"
                   value={patientPhone}
                   onChange={(e) => setPatientPhone(e.target.value)}
                   onBlur={() => fetchPatientHistory(patientPhone)}
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs font-mono font-bold text-slate-900 bg-slate-50/50 focus:bg-white focus:outline-none focus:border-sky-500 transition"
+                  className="w-full pl-7 pr-2 py-2 rounded-xl border border-slate-200/80 text-xs font-semibold text-slate-900 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-500 transition-colors"
                   required
                 />
               </div>
             </div>
 
             {/* Age */}
-            <div className="sm:col-span-2">
+            <div className="col-span-3 sm:col-span-2">
               <input
                 type="number"
-                placeholder="বয়স (যেমন: 35)"
+                placeholder="বয়স"
                 value={patientAge}
                 onChange={(e) => setPatientAge(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-slate-50/50 focus:bg-white focus:outline-none focus:border-sky-500 transition"
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-200/80 text-xs font-semibold text-slate-900 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-500 transition-colors"
               />
             </div>
 
-            {/* Gender */}
-            <div className="sm:col-span-1">
-              <select
-                value={patientGender}
-                onChange={(e) => setPatientGender(e.target.value)}
-                className="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-slate-50/50 focus:bg-white focus:outline-none focus:border-sky-500 cursor-pointer"
+            {/* Gender (1-tap Male/Female switch) */}
+            <div className="col-span-2 sm:col-span-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setPatientGender((prev) =>
+                    prev === 'MALE' ? 'FEMALE' : 'MALE'
+                  )
+                }
+                className="w-full py-2 rounded-xl border border-slate-200/80 text-[11.5px] font-bold text-slate-700 bg-slate-50/70 hover:bg-sky-50 hover:border-sky-300 transition-colors cursor-pointer text-center"
+                title="লিঙ্গ পরিবর্তন করতে ক্লিক করুন"
               >
-                <option value="MALE">পুরুষ</option>
-                <option value="FEMALE">মহিলা</option>
-                <option value="OTHER">অন্যান্য</option>
-              </select>
+                {patientGender === 'FEMALE' ? 'F' : 'M'}
+                <span className="hidden sm:inline">{patientGender === 'FEMALE' ? 'emale' : 'ale'}</span>
+              </button>
             </div>
 
             {/* Toggle Vitals Button */}
-            <div className="sm:col-span-1 flex justify-end">
+            <div className="col-span-2 sm:col-span-1">
               <button
                 type="button"
                 onClick={() => setShowVitals(!showVitals)}
-                className={`p-1.5 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer w-full ${
+                className={`w-full py-2 rounded-xl border text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                   showVitals || bp || patientWeight
-                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                    : 'bg-slate-50/70 hover:bg-slate-100 text-slate-500 border-slate-200/80'
                 }`}
-                title="রক্তচাপ, ওজন, পালস ইত্যাদি ভাইটালস"
+                title="ভাইটালস (BP, ওজন, পালস)"
               >
                 <HeartPulse className="w-3.5 h-3.5" />
-                <span className="text-[10px] hidden lg:inline">{showVitals ? 'লুকান' : 'ভাইটালস'}</span>
+                <span className="text-[10.5px] hidden xl:inline">ভাইটালস</span>
               </button>
             </div>
 
@@ -796,48 +941,83 @@ function DoctorPrescriptionContent() {
 
         </div>
 
+        {/* Mobile 3-Tab Switcher (Effortless 1-Tap Access on Mobile) */}
+        <div className="lg:hidden grid grid-cols-3 p-1 bg-slate-200/70 rounded-xl gap-1">
+          {[
+            { key: 'clinical', label: 'Clinical' },
+            { key: 'rx', label: `Rx (${medicines.filter((m) => m.brandName.trim()).length})` },
+            { key: 'advice', label: 'Advices' },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setMobileSection(tab.key as any)}
+              className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                mobileSection === tab.key
+                  ? 'bg-white text-sky-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
         {/* ========================================================================= */}
         {/* 📋 2-COLUMN CLINICAL DESK                                                 */}
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
           
           {/* ======================================================================= */}
-          {/* LEFT COLUMN: Clinical Examination & Investigations (3.5 / 12)          */}
+          {/* LEFT COLUMN: Clinical Examination & Investigations (Matches A4 Pad)     */}
           {/* ======================================================================= */}
-          <div className="lg:col-span-4 space-y-3">
-            
-            {/* 1. Chief Complaints (C/C) */}
-            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-2xs space-y-2">
+          <div className={`lg:col-span-4 space-y-3 ${mobileSection === 'clinical' ? 'block' : 'hidden lg:block'}`}>
+
+            {/* 1. Diagnosis */}
+            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 space-y-1.5">
+              <h3 className="text-xs font-bold text-slate-900">Diagnosis</h3>
+              <input
+                type="text"
+                placeholder="যেমন: Acute Gastritis / Viral Fever"
+                value={diagnosis}
+                onChange={(e) => setDiagnosis(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200/80 text-xs font-semibold text-nuvicaNavy-950 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-500 transition-colors"
+              />
+            </div>
+
+            {/* 2. Chief Complain */}
+            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                  Chief Complaints (C/C)
-                </h3>
-                <span className="text-[10px] text-slate-400 font-semibold">{chiefComplaints.length}টি যুক্ত</span>
+                <h3 className="text-xs font-bold text-slate-900">Chief Complain</h3>
+                {chiefComplaints.length > 0 && (
+                  <span className="text-[11px] text-sky-700 font-semibold">{chiefComplaints.length}</span>
+                )}
               </div>
 
-              {/* Selected Complaint Chips */}
-              <div className="flex flex-wrap gap-1">
-                {chiefComplaints.map((c, idx) => (
-                  <span
-                    key={idx}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 text-sky-900 text-xs font-bold border border-sky-200/70"
-                  >
-                    <span>{c}</span>
-                    <button
-                      onClick={() => handleRemoveComplaint(idx)}
-                      className="text-sky-400 hover:text-rose-600 cursor-pointer"
+              {chiefComplaints.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {chiefComplaints.map((c, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 text-sky-900 text-xs font-semibold"
                     >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
+                      <span>{c}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveComplaint(idx)}
+                        className="text-sky-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
 
-              {/* Add Input */}
-              <div className="flex gap-1">
+              <div className="flex gap-1.5">
                 <input
                   type="text"
-                  placeholder="+ লক্ষণ বা সমস্যা..."
+                  placeholder="+ লক্ষণ বা সমস্যা লিখুন..."
                   value={customComplaint}
                   onChange={(e) => setCustomComplaint(e.target.value)}
                   onKeyDown={(e) => {
@@ -846,25 +1026,24 @@ function DoctorPrescriptionContent() {
                       handleAddComplaint(customComplaint);
                     }
                   }}
-                  className="flex-1 px-2.5 py-1 rounded-xl border border-slate-200 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-sky-500"
+                  className="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200/80 text-xs bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-500 transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => handleAddComplaint(customComplaint)}
-                  className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition-colors"
                 >
                   +
                 </button>
               </div>
 
-              {/* Fast Chips */}
-              <div className="pt-1 flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1">
                 {SYMPTOM_PRESETS.slice(0, 6).map((chip, i) => (
                   <button
                     key={i}
                     type="button"
                     onClick={() => handleAddComplaint(chip)}
-                    className="text-[10.5px] px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-900 transition cursor-pointer"
+                    className="text-[10.5px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-800 transition-colors cursor-pointer"
                   >
                     +{chip}
                   </button>
@@ -872,66 +1051,67 @@ function DoctorPrescriptionContent() {
               </div>
             </div>
 
-            {/* 2. Diagnosis (Dx) */}
-            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-2xs space-y-1.5">
-              <h3 className="text-xs font-black text-sky-950 uppercase tracking-wider">
-                Diagnosis (রোগ নির্ণয়)
-              </h3>
-              <input
-                type="text"
-                placeholder="যেমন: Acute Gastritis / Viral Fever / Type 2 DM"
-                value={diagnosis}
-                onChange={(e) => setDiagnosis(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-xl border border-sky-200 text-xs font-black text-sky-900 bg-sky-50/30 focus:bg-white focus:outline-none focus:border-sky-500 transition"
-              />
-            </div>
-
-            {/* 3. On Examination (O/E) */}
-            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-2xs space-y-1.5">
-              <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                On Examination (O/E)
-              </h3>
+            {/* 3. On Examinations */}
+            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-slate-900">On Examinations</h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setClinicalFindings((prev) =>
+                      prev ? prev : 'Temp - Normal\nHeart - NAD\nLungs - Clear\nAbdomen - Soft and Normal'
+                    )
+                  }
+                  className="text-[10.5px] font-semibold text-sky-600 hover:text-sky-800 cursor-pointer"
+                >
+                  + Normal O/E
+                </button>
+              </div>
               <textarea
-                rows={2}
-                placeholder="Chest clear, Throat congested, Soft abdomen..."
+                rows={3}
+                placeholder="Temp - Normal&#10;Heart - NAD&#10;Lungs - Clear"
                 value={clinicalFindings}
                 onChange={(e) => setClinicalFindings(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-800 bg-slate-50/50 focus:bg-white focus:outline-none focus:border-sky-500 resize-none"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200/80 text-xs text-slate-800 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-500 resize-none transition-colors"
               />
             </div>
 
-            {/* 4. Investigations Advised */}
-            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-2xs space-y-2">
+            {/* 4. Investigation */}
+            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   <FlaskConical className="w-3.5 h-3.5 text-sky-600" />
-                  <span>ল্যাব টেস্ট (Investigations)</span>
+                  <span>Investigation</span>
                 </h3>
+                {investigations.length > 0 && (
+                  <span className="text-[11px] text-sky-700 font-semibold">{investigations.length}</span>
+                )}
               </div>
 
-              {/* Selected Tests */}
-              <div className="space-y-1">
-                {investigations.map((test, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between px-2 py-0.5 rounded-lg bg-slate-50 text-slate-800 text-xs font-semibold border border-slate-200/80"
-                  >
-                    <span>{test}</span>
-                    <button
-                      onClick={() => handleRemoveInvestigation(idx)}
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+              {investigations.length > 0 && (
+                <div className="space-y-1">
+                  {investigations.map((test, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-50 text-slate-800 text-xs font-medium"
                     >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <span>• {test}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveInvestigation(idx)}
+                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-              {/* Add Custom Test Input */}
-              <div className="flex gap-1">
+              <div className="flex gap-1.5">
                 <input
                   type="text"
-                  placeholder="+ নতুন টেস্টের নাম..."
+                  placeholder="+ টেস্টের নাম লিখুন..."
                   value={customTest}
                   onChange={(e) => setCustomTest(e.target.value)}
                   onKeyDown={(e) => {
@@ -940,25 +1120,24 @@ function DoctorPrescriptionContent() {
                       handleAddInvestigation(customTest);
                     }
                   }}
-                  className="flex-1 px-2.5 py-1 rounded-xl border border-slate-200 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-sky-500"
+                  className="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200/80 text-xs bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-500 transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => handleAddInvestigation(customTest)}
-                  className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition-colors"
                 >
                   +
                 </button>
               </div>
 
-              {/* Fast Test Chips */}
-              <div className="pt-1 flex flex-wrap gap-1">
-                {COMMON_LAB_INVESTIGATIONS.slice(0, 5).map((test, i) => (
+              <div className="flex flex-wrap gap-1">
+                {COMMON_LAB_INVESTIGATIONS.slice(0, 6).map((test, i) => (
                   <button
                     key={i}
                     type="button"
                     onClick={() => handleAddInvestigation(test.split('(')[0].trim())}
-                    className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-900 transition cursor-pointer"
+                    className="text-[10.5px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-800 transition-colors cursor-pointer"
                   >
                     +{test.split('(')[0].trim()}
                   </button>
@@ -971,10 +1150,10 @@ function DoctorPrescriptionContent() {
           {/* ======================================================================= */}
           {/* RIGHT COLUMN: ℞ Medicine Station & Advice (8.5 / 12)                    */}
           {/* ======================================================================= */}
-          <div className="lg:col-span-8 space-y-3.5">
+          <div className={`lg:col-span-8 space-y-3.5 ${mobileSection !== 'clinical' ? 'block' : 'hidden lg:block'}`}>
             
             {/* ℞ Medicine Card */}
-            <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3.5">
+            <div className={`bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200/80 space-y-3 ${mobileSection === 'rx' ? 'block' : 'hidden lg:block'}`}>
               
               {/* Header */}
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -1110,92 +1289,202 @@ function DoctorPrescriptionContent() {
                       </p>
                     )}
 
-                    {/* Row 2: Dosage + Duration + Instruction Inputs */}
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-0.5">
-                      
-                      <div className="sm:col-span-4">
-                        <input
-                          type="text"
-                          placeholder="ডোজ (১+০+১)"
-                          value={med.dosage}
-                          onChange={(e) => handleUpdateMedicine(index, 'dosage', e.target.value)}
-                          className="w-full px-2.5 py-1 rounded-xl border border-slate-200 text-xs font-mono font-black text-slate-900 bg-white"
-                        />
-                      </div>
+                    {/* Progressive Step-by-Step Regimen (Visible only after Medicine Name is entered) */}
+                    {med.brandName.trim().length > 0 && (() => {
+                      const currentStep =
+                        medSteps[med.id] ||
+                        (!med.dosage ? 'dosage' : !med.duration ? 'duration' : !med.instruction ? 'instruction' : 'done');
 
-                      <div className="sm:col-span-4">
-                        <input
-                          type="text"
-                          placeholder="মেয়াদকাল (৭ দিন)"
-                          value={med.duration}
-                          onChange={(e) => handleUpdateMedicine(index, 'duration', e.target.value)}
-                          className="w-full px-2.5 py-1 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 bg-white"
-                        />
-                      </div>
+                      return (
+                        <div className="pt-1.5 border-t border-slate-200/60 space-y-2">
+                          {/* Step 1: Dosage (কখন খাবেন) */}
+                          {currentStep === 'dosage' && (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-slate-600">
+                                  ১. কখন খাবেন (মাত্রা):
+                                </span>
+                                <input
+                                  type="text"
+                                  placeholder="অথবা লিখুন (১+০+১)"
+                                  value={med.dosage}
+                                  onChange={(e) => handleUpdateMedicine(index, 'dosage', e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && med.dosage.trim()) {
+                                      e.preventDefault();
+                                      setMedSteps((prev) => ({ ...prev, [med.id]: 'duration' }));
+                                    }
+                                  }}
+                                  className="w-36 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-800 bg-white focus:outline-none focus:border-sky-500"
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {DOSAGE_PRESETS.slice(0, 7).map((d) => (
+                                  <button
+                                    key={d}
+                                    type="button"
+                                    onClick={() => {
+                                      handleUpdateMedicine(index, 'dosage', d);
+                                      setMedSteps((prev) => ({ ...prev, [med.id]: 'duration' }));
+                                    }}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer border ${
+                                      med.dosage === d
+                                        ? 'bg-sky-600 text-white border-sky-600'
+                                        : 'bg-white hover:bg-sky-50 text-slate-700 border-slate-200/80'
+                                    }`}
+                                  >
+                                    {d}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
 
-                      <div className="sm:col-span-4">
-                        <input
-                          type="text"
-                          placeholder="খাওয়ার নিয়ম (খাবারের পর)"
-                          value={med.instruction}
-                          onChange={(e) => handleUpdateMedicine(index, 'instruction', e.target.value)}
-                          className="w-full px-2.5 py-1 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white"
-                        />
-                      </div>
+                          {/* Step 2: Duration (কত দিন) */}
+                          {currentStep === 'duration' && (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setMedSteps((prev) => ({ ...prev, [med.id]: 'dosage' }))}
+                                    className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[10.5px] font-bold border border-sky-200/80 cursor-pointer"
+                                  >
+                                    {med.dosage || 'মাত্রা'}
+                                  </button>
+                                  <span className="text-[11px] font-bold text-slate-600">
+                                    ২. কত দিন খাবেন:
+                                  </span>
+                                </div>
+                                <input
+                                  type="text"
+                                  placeholder="অথবা লিখুন"
+                                  value={med.duration}
+                                  onChange={(e) => handleUpdateMedicine(index, 'duration', e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && med.duration.trim()) {
+                                      e.preventDefault();
+                                      setMedSteps((prev) => ({ ...prev, [med.id]: 'instruction' }));
+                                    }
+                                  }}
+                                  className="w-28 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-800 bg-white focus:outline-none focus:border-sky-500"
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {DURATION_PRESETS.map((dur) => (
+                                  <button
+                                    key={dur}
+                                    type="button"
+                                    onClick={() => {
+                                      handleUpdateMedicine(index, 'duration', dur);
+                                      setMedSteps((prev) => ({ ...prev, [med.id]: 'instruction' }));
+                                    }}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer border ${
+                                      med.duration === dur
+                                        ? 'bg-sky-600 text-white border-sky-600'
+                                        : 'bg-white hover:bg-sky-50 text-slate-700 border-slate-200/80'
+                                    }`}
+                                  >
+                                    {dur}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
 
-                    </div>
+                          {/* Step 3: Instruction (খাওয়ার আগে না পরে) */}
+                          {currentStep === 'instruction' && (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => setMedSteps((prev) => ({ ...prev, [med.id]: 'dosage' }))}
+                                    className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[10.5px] font-bold border border-sky-200/80 cursor-pointer"
+                                  >
+                                    {med.dosage}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setMedSteps((prev) => ({ ...prev, [med.id]: 'duration' }))}
+                                    className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[10.5px] font-bold border border-sky-200/80 cursor-pointer"
+                                  >
+                                    {med.duration}
+                                  </button>
+                                  <span className="text-[11px] font-bold text-slate-600">
+                                    ৩. খাওয়ার নিয়ম:
+                                  </span>
+                                </div>
+                                <input
+                                  type="text"
+                                  placeholder="অথবা লিখুন"
+                                  value={med.instruction}
+                                  onChange={(e) => handleUpdateMedicine(index, 'instruction', e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && med.instruction.trim()) {
+                                      e.preventDefault();
+                                      setMedSteps((prev) => ({ ...prev, [med.id]: 'done' }));
+                                    }
+                                  }}
+                                  className="w-28 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-800 bg-white focus:outline-none focus:border-sky-500"
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {INSTRUCTION_PRESETS.slice(0, 5).map((ins) => (
+                                  <button
+                                    key={ins}
+                                    type="button"
+                                    onClick={() => {
+                                      handleUpdateMedicine(index, 'instruction', ins);
+                                      setMedSteps((prev) => ({ ...prev, [med.id]: 'done' }));
+                                    }}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer border ${
+                                      med.instruction === ins
+                                        ? 'bg-sky-600 text-white border-sky-600'
+                                        : 'bg-white hover:bg-sky-50 text-slate-700 border-slate-200/80'
+                                    }`}
+                                  >
+                                    {ins}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
 
-                    {/* Row 3: Fast Quick Pills */}
-                    <div className="flex flex-wrap items-center gap-1 text-[10px] pt-1">
-                      {DOSAGE_PRESETS.slice(0, 5).map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() => handleUpdateMedicine(index, 'dosage', d)}
-                          className={`px-1.5 py-0.5 rounded font-mono transition cursor-pointer ${
-                            med.dosage === d
-                              ? 'bg-sky-600 text-white font-bold'
-                              : 'bg-white hover:bg-sky-50 text-slate-600 border border-slate-200/80'
-                          }`}
-                        >
-                          {d}
-                        </button>
-                      ))}
-
-                      <span className="text-slate-300">|</span>
-
-                      {DURATION_PRESETS.slice(0, 4).map((dur) => (
-                        <button
-                          key={dur}
-                          type="button"
-                          onClick={() => handleUpdateMedicine(index, 'duration', dur)}
-                          className={`px-1.5 py-0.5 rounded font-semibold transition cursor-pointer ${
-                            med.duration === dur
-                              ? 'bg-teal-600 text-white font-bold'
-                              : 'bg-white hover:bg-teal-50 text-slate-600 border border-slate-200/80'
-                          }`}
-                        >
-                          {dur}
-                        </button>
-                      ))}
-
-                      <span className="text-slate-300">|</span>
-
-                      {INSTRUCTION_PRESETS.slice(0, 3).map((ins) => (
-                        <button
-                          key={ins}
-                          type="button"
-                          onClick={() => handleUpdateMedicine(index, 'instruction', ins)}
-                          className={`px-1.5 py-0.5 rounded font-medium transition cursor-pointer ${
-                            med.instruction === ins
-                              ? 'bg-amber-600 text-white font-bold'
-                              : 'bg-white hover:bg-amber-50 text-slate-600 border border-slate-200/80'
-                          }`}
-                        >
-                          {ins}
-                        </button>
-                      ))}
-                    </div>
+                          {/* Step 4: Clean Summary Strip (Click any chip to edit that step) */}
+                          {currentStep === 'done' && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setMedSteps((prev) => ({ ...prev, [med.id]: 'dosage' }))}
+                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 text-nuvicaNavy-950 font-bold border border-slate-200/80 transition-colors cursor-pointer"
+                                title="মাত্রা পরিবর্তন করুন"
+                              >
+                                {med.dosage || '১+০+১'}
+                              </button>
+                              <span className="text-slate-300">•</span>
+                              <button
+                                type="button"
+                                onClick={() => setMedSteps((prev) => ({ ...prev, [med.id]: 'duration' }))}
+                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 text-slate-700 font-semibold border border-slate-200/80 transition-colors cursor-pointer"
+                                title="সময়কাল পরিবর্তন করুন"
+                              >
+                                {med.duration || '৭ দিন'}
+                              </button>
+                              <span className="text-slate-300">•</span>
+                              <button
+                                type="button"
+                                onClick={() => setMedSteps((prev) => ({ ...prev, [med.id]: 'instruction' }))}
+                                className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold border border-sky-200/80 transition-colors cursor-pointer"
+                                title="খাওয়ার নিয়ম পরিবর্তন করুন"
+                              >
+                                {med.instruction || 'খাবারের পর'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                   </div>
                 ))}
@@ -1213,32 +1502,33 @@ function DoctorPrescriptionContent() {
 
             </div>
 
-            {/* Advice & Follow-up Section */}
-            <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3">
+            {/* Advices & Follow-up Section */}
+            <div className={`bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200/80 space-y-3 ${mobileSection === 'advice' ? 'block' : 'hidden lg:block'}`}>
               
-              <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                পরামর্শ ও পরবর্তী সাক্ষাৎ (Advice & Follow-up)
+              <h3 className="text-xs font-bold text-slate-900">
+                Advices &amp; Follow-up
               </h3>
 
-              {/* Advice Tags */}
-              <div className="space-y-1">
-                {adviceList.map((adv, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between px-2.5 py-1 rounded-xl bg-slate-50 text-slate-800 text-xs font-medium border border-slate-200/80"
-                  >
-                    <span>• {adv}</span>
-                    <button
-                      onClick={() => handleRemoveAdvice(idx)}
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+              {adviceList.length > 0 && (
+                <div className="space-y-1">
+                  {adviceList.map((adv, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between px-2.5 py-1 rounded-xl bg-slate-50 text-slate-800 text-xs font-medium"
                     >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <span>{idx + 1}. {adv}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAdvice(idx)}
+                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-              {/* Add Custom Advice */}
               <div className="flex gap-1.5">
                 <input
                   type="text"
@@ -1251,54 +1541,52 @@ function DoctorPrescriptionContent() {
                       handleAddAdvice(customAdvice);
                     }
                   }}
-                  className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50/50 focus:bg-white focus:outline-none focus:border-sky-500"
+                  className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200/80 text-xs bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-500 transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => handleAddAdvice(customAdvice)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition-colors"
                 >
                   যোগ
                 </button>
               </div>
 
-              {/* Fast Advice Chips */}
               <div className="flex flex-wrap gap-1">
                 {COMMON_ADVICE_CHIPS.slice(0, 6).map((chip, i) => (
                   <button
                     key={i}
                     type="button"
                     onClick={() => handleAddAdvice(chip)}
-                    className="text-[10.5px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-900 border border-slate-200/70 transition cursor-pointer"
+                    className="text-[10.5px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-800 transition-colors cursor-pointer"
                   >
                     +{chip.split(' ')[0]} {chip.split(' ')[1] || ''}
                   </button>
                 ))}
               </div>
 
-              {/* Follow-up Selector */}
               <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="font-bold text-slate-600">পরবর্তী সাক্ষাত:</span>
-                {['৩ দিন', '৭ দিন', '১৫ দিন', '১ মাস', 'প্রয়োজনে'].map((visit) => (
+                <span className="font-semibold text-slate-500">পরবর্তী সাক্ষাত:</span>
+                {['', '৩ দিন', '৭ দিন', '১৫ দিন', '১ মাস'].map((visit) => (
                   <button
-                    key={visit}
+                    key={visit || 'blank'}
                     type="button"
                     onClick={() => setNextVisit(visit)}
-                    className={`px-2.5 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer border ${
+                    className={`px-2.5 py-0.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                       nextVisit === visit
                         ? 'bg-sky-600 text-white border-sky-600'
-                        : 'bg-slate-50 hover:bg-sky-50 text-slate-700 border-slate-200'
+                        : 'bg-slate-50 hover:bg-sky-50 text-slate-600 border-slate-200/80'
                     }`}
                   >
-                    {visit}
+                    {visit || 'ফাঁকা রাখুন'}
                   </button>
                 ))}
               </div>
 
             </div>
 
-            {/* Master Bottom Action Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            {/* Desktop Bottom Action Strip */}
+            <div className="hidden lg:flex flex-wrap items-center justify-between gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setSaveTemplateModalOpen(true)}
@@ -1334,6 +1622,31 @@ function DoctorPrescriptionContent() {
         </div>
 
       </main>
+
+      {/* Sticky Mobile Bottom Action Bar */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-3 py-2.5 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() =>
+            setMobileSection((prev) =>
+              prev === 'clinical' ? 'rx' : prev === 'rx' ? 'advice' : 'clinical'
+            )
+          }
+          className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+        >
+          {mobileSection === 'clinical' ? 'Next: Rx →' : mobileSection === 'rx' ? 'Next: Advices →' : '← Clinical'}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleSaveAndPrint}
+          disabled={saving}
+          className="flex-1 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.98] text-white font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+        >
+          <Printer className="w-4 h-4" />
+          <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'Save & Print (A4)'}</span>
+        </button>
+      </div>
 
       {/* ========================================================================= */}
       {/* 📜 PATIENT HISTORY SIDEBAR DRAWER                                         */}
@@ -1451,6 +1764,7 @@ function DoctorPrescriptionContent() {
           isOpen={printModalOpen}
           onClose={() => setPrintModalOpen(false)}
           doctor={doctor}
+          activeChamber={activeChamber}
           prescription={savedPrescriptionData}
         />
       )}

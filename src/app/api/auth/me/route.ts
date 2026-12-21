@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { resolveDonorForUser, getDonorCooldownInfo } from '@/lib/bloodDonorCooldown';
 
 export async function GET() {
   try {
@@ -21,30 +22,33 @@ export async function GET() {
 
     let isDonor = false;
     let donorStatus: string | null = null;
+    let donorName: string | null = null;
     let donorBloodGroup: string | null = null;
     let donorAvailability: string | null = null;
+    let donorLastDonationDate: string | null = null;
+    let donorCooldownDaysRemaining = 0;
 
-    if (userRecord?.phone) {
-      try {
-        const existingDonorByPhone = await db.bloodDonor.findFirst({
-          where: {
-            OR: [
-              { phone: userRecord.phone },
-              { fullName: userRecord.name },
-            ],
-          },
-          select: { id: true, status: true, bloodGroup: true, availability: true },
-        }).catch(() => null);
-
-        if (existingDonorByPhone) {
-          isDonor = true;
-          donorStatus = existingDonorByPhone.status;
-          donorBloodGroup = existingDonorByPhone.bloodGroup;
-          donorAvailability = existingDonorByPhone.availability;
-        }
-      } catch (e) {
-        // Ignore
+    try {
+      const linkedDonor = await resolveDonorForUser(
+        session.userId,
+        userRecord?.phone,
+        userRecord?.name
+      );
+      if (linkedDonor) {
+        const cooldown = getDonorCooldownInfo(
+          linkedDonor.lastDonationDate,
+          linkedDonor.availability
+        );
+        isDonor = true;
+        donorStatus = linkedDonor.status;
+        donorName = linkedDonor.fullName;
+        donorBloodGroup = linkedDonor.bloodGroup;
+        donorAvailability = cooldown.effectiveAvailability;
+        donorLastDonationDate = linkedDonor.lastDonationDate || null;
+        donorCooldownDaysRemaining = cooldown.daysRemaining;
       }
+    } catch (e) {
+      // Ignore
     }
 
     let hospital = null;
@@ -67,8 +71,11 @@ export async function GET() {
         district: userRecord?.district || session.district || 'চুয়াডাঙ্গা',
         isDonor,
         donorStatus,
+        donorName,
         donorBloodGroup,
         donorAvailability,
+        donorLastDonationDate,
+        donorCooldownDaysRemaining,
       },
       hospital,
     });

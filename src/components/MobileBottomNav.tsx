@@ -5,10 +5,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { 
   Home, 
-  Building2, 
   Stethoscope, 
+  Pill,
   Droplet, 
-  Video,
   Users,
   Activity,
   Settings
@@ -54,9 +53,8 @@ function MobileBottomNavContent() {
   // Regular Public Consumer Navigation Items
   const consumerNavItems = [
     { id: 'home', label: 'হোম', href: '/', icon: Home, isActive: pathname === '/' },
-    { id: 'telemedicine', label: 'টেলিমেডিসিন', href: '/telemedicine', icon: Video, isActive: pathname.startsWith('/telemedicine') },
-    { id: 'hospitals', label: 'হাসপাতাল', href: '/hospitals', icon: Building2, isActive: pathname.startsWith('/hospitals') },
     { id: 'doctors', label: 'ডাক্তার', href: '/doctors', icon: Stethoscope, isActive: pathname.startsWith('/doctors') },
+    { id: 'medicine', label: 'মেডিসিন', href: '/patient/med-schedule', icon: Pill, isActive: pathname.startsWith('/patient/med-schedule') },
     { id: 'blood', label: 'রক্তদান', href: '/blood', icon: Droplet, isActive: pathname.startsWith('/blood') },
   ];
 

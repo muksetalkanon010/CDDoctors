@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { resolveDonorForUser, getDonorCooldownInfo } from '@/lib/bloodDonorCooldown';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,13 +13,8 @@ export async function PATCH(req: Request) {
     }
 
     const body = await req.json();
-    const { availability } = body;
+    const { availability, lastDonationDate } = body;
 
-    if (!availability || !['available', 'unavailable'].includes(availability)) {
-      return NextResponse.json({ error: 'Invalid availability status.' }, { status: 400 });
-    }
-
-    // Find user record to get phone / name
     const user = await db.user.findUnique({
       where: { id: session.userId },
       select: { phone: true, name: true },
@@ -28,31 +24,52 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: 'User account not found.' }, { status: 404 });
     }
 
-    // Find corresponding donor profile
-    const donor = await db.bloodDonor.findFirst({
-      where: {
-        OR: [
-          ...(user.phone ? [{ phone: user.phone }] : []),
-          { fullName: user.name },
-        ],
-      },
-    });
-
+    const donor = await resolveDonorForUser(session.userId, user.phone, user.name);
     if (!donor) {
       return NextResponse.json({ error: 'No registered blood donor profile found for your account.' }, { status: 404 });
     }
 
-    // Update availability
+    let nextAvailability = donor.availability;
+    let nextLastDonationDate = donor.lastDonationDate;
+
+    if (lastDonationDate !== undefined) {
+      nextLastDonationDate = lastDonationDate ? String(lastDonationDate).trim() : null;
+      const cooldown = getDonorCooldownInfo(nextLastDonationDate, 'available');
+      nextAvailability = cooldown.effectiveAvailability;
+    } else if (availability && ['available', 'unavailable'].includes(availability)) {
+      nextAvailability = availability;
+      // If donor manually overrides to available/unavailable, clear old cooldown date
+      if (nextLastDonationDate) {
+        const currentCooldown = getDonorCooldownInfo(nextLastDonationDate, donor.availability);
+        if (
+          (availability === 'available' && currentCooldown.inCooldown) ||
+          (availability === 'unavailable' && !currentCooldown.inCooldown)
+        ) {
+          nextLastDonationDate = null;
+        }
+      }
+    } else {
+      return NextResponse.json({ error: 'Invalid availability status.' }, { status: 400 });
+    }
+
     const updatedDonor = await db.bloodDonor.update({
       where: { id: donor.id },
       data: {
-        availability,
+        availability: nextAvailability,
+        lastDonationDate: nextLastDonationDate,
       },
     });
 
+    const cooldown = getDonorCooldownInfo(
+      updatedDonor.lastDonationDate,
+      updatedDonor.availability
+    );
+
     return NextResponse.json({
       success: true,
-      message: `Your blood donor status has been set to ${availability}.`,
+      availability: cooldown.effectiveAvailability,
+      lastDonationDate: updatedDonor.lastDonationDate,
+      cooldownDaysRemaining: cooldown.daysRemaining,
       donor: updatedDonor,
     });
   } catch (error: any) {

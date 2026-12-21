@@ -552,7 +552,7 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
                 <span className="inline-block w-2 h-2 rounded-full bg-sky-500 ml-1"></span>
               </div>
               <div className="text-[10px] font-extrabold text-sky-700 tracking-wider uppercase mt-1">
-                Digital Healthcare Platform
+                Your Smartest Health Partner
               </div>
             </div>
           </Link>
@@ -561,13 +561,13 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
           <div key={currentRole} className="space-y-1 pt-1 animate-auth-crossfade">
             <h2 className="text-xl sm:text-2xl font-black text-nuvicaNavy-900 tracking-tight font-noto-bengali-heading">
               {currentRole === 'PATIENT' && (
-                activeTab === 'LOGIN' ? 'অ্যাকাউন্টে প্রবেশ করুন' : activeTab === 'REGISTER' ? 'নতুন পেশেন্ট অ্যাকাউন্ট তৈরি করুন' : 'পাসওয়ার্ড পুনরুদ্ধার করুন'
+                activeTab === 'LOGIN' ? 'Sign In to Your Account' : activeTab === 'REGISTER' ? 'Create Your Account' : 'Reset Password'
               )}
               {currentRole === 'DOCTOR' && 'ডাক্তার পোর্টাল লগইন'}
               {currentRole === 'HOSPITAL' && 'হাসপাতাল সেন্ট্রাল কাউন্টার'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 font-medium">
-              {currentRole === 'PATIENT' && 'চুয়াডাঙ্গার হাসপাতাল, বিশেষজ্ঞ ডাক্তার ও জরুরি স্বাস্থ্যসেবা'}
+              {currentRole === 'PATIENT' && 'বাংলাদেশের অন্যতম আধুনিক ও নির্ভরযোগ্য হেলথ-টেক প্ল্যাটফর্ম'}
               {currentRole === 'DOCTOR' && 'আপনার চেম্বার শিডিউল, পেশেন্ট কিউ কনসোল ও প্রেসক্রিপশন পরিচালনা করুন'}
               {currentRole === 'HOSPITAL' && 'হাসপাতালের সকল ডাক্তারের চেম্বার সিরিয়াল, লাইভ কিউ ও রসিদ প্রিন্ট ডেস্ক'}
             </p>
@@ -585,19 +585,23 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
           {/* ========================================================================= */}
           {currentRole === 'PATIENT' && (
             <div key="patient-panel" className="space-y-6 animate-auth-crossfade">
-              {/* Top Switcher Tabs (Login vs Register) */}
+              {/* Top Switcher Tabs (Login vs Register) with Smooth Sliding Pill */}
               {activeTab !== 'FORGOT_PASSWORD' && (
-                <div className="p-1.5 bg-slate-100/90 backdrop-blur-md rounded-2xl border border-slate-200/70 shadow-inner flex gap-1.5">
+                <div className="relative p-1.5 bg-slate-100/90 backdrop-blur-md rounded-2xl border border-slate-200/70 shadow-inner grid grid-cols-2">
+                  <div
+                    aria-hidden="true"
+                    className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] rounded-xl bg-white shadow-sm border border-slate-100 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      activeTab === 'REGISTER' ? 'translate-x-full' : 'translate-x-0'
+                    }`}
+                  />
                   <button
                     type="button"
                     onClick={() => {
                       setActiveTab('LOGIN');
                       clearMessages();
                     }}
-                    className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all duration-300 ease-out flex items-center justify-center gap-1.5 cursor-pointer ${
-                      activeTab === 'LOGIN'
-                        ? 'bg-white text-sky-700 shadow-md shadow-slate-300/30 scale-[1.01] -translate-y-0.5 border border-slate-100'
-                        : 'text-slate-500 hover:text-nuvicaNavy-900 hover:bg-white/60'
+                    className={`relative z-10 py-2.5 rounded-xl font-black text-xs transition-colors duration-200 flex items-center justify-center cursor-pointer ${
+                      activeTab === 'LOGIN' ? 'text-sky-700' : 'text-slate-500 hover:text-nuvicaNavy-900'
                     }`}
                   >
                     <span>লগইন</span>
@@ -609,10 +613,8 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
                       setOtpStep('FORM');
                       clearMessages();
                     }}
-                    className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all duration-300 ease-out flex items-center justify-center gap-1.5 cursor-pointer ${
-                      activeTab === 'REGISTER'
-                        ? 'bg-white text-sky-700 shadow-md shadow-slate-300/30 scale-[1.01] -translate-y-0.5 border border-slate-100'
-                        : 'text-slate-500 hover:text-nuvicaNavy-900 hover:bg-white/60'
+                    className={`relative z-10 py-2.5 rounded-xl font-black text-xs transition-colors duration-200 flex items-center justify-center cursor-pointer ${
+                      activeTab === 'REGISTER' ? 'text-sky-700' : 'text-slate-500 hover:text-nuvicaNavy-900'
                     }`}
                   >
                     <span>সাইন-আপ</span>
@@ -658,18 +660,6 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
                       <label className="text-xs font-bold text-slate-700">পাসওয়ার্ড</label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('FORGOT_PASSWORD');
-                          setForgotPhone(loginPhone);
-                          setForgotStep('PHONE');
-                          clearMessages();
-                        }}
-                        className="relative text-[11px] font-bold text-sky-600 hover:text-sky-700 transition-colors after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 hover:after:w-full after:h-[1px] after:bg-sky-600 after:transition-all after:duration-300 cursor-pointer"
-                      >
-                        পাসওয়ার্ড ভুলে গেছেন?
-                      </button>
                     </div>
                     <div className="flex items-center rounded-2xl bg-slate-50/90 hover:bg-white border border-slate-200 hover:border-slate-300 focus-within:border-sky-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-500/10 focus-within:shadow-md shadow-2xs transition-all duration-300 overflow-hidden group">
                       <div className="pl-3.5 pr-2 py-3 text-slate-400 group-focus-within:text-sky-600 transition-colors shrink-0">
@@ -696,17 +686,19 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
                   <button
                     type="submit"
                     disabled={loading}
-                    className="group/btn relative w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 hover:from-sky-700 hover:via-sky-600 hover:to-sky-700 text-white font-black text-xs sm:text-sm shadow-md hover:shadow-xl hover:shadow-sky-500/30 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2 overflow-hidden disabled:opacity-50 cursor-pointer"
+                    className="group/btn relative w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs sm:text-sm shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2.5 overflow-hidden disabled:opacity-50 cursor-pointer"
                   >
-                    <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-in-out pointer-events-none" />
+                    <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 ease-in-out pointer-events-none" />
                     {loading ? (
                       <span className="relative z-10 inline-flex items-center gap-2">
                         <RotateCcw className="w-4 h-4 animate-spin" /> লগইন হচ্ছে...
                       </span>
                     ) : (
                       <>
-                        <span className="relative z-10">লগইন করুন</span>
-                        <ArrowRight className="relative z-10 w-4 h-4 group-hover/btn:translate-x-1 transition-transform duration-300" />
+                        <span className="relative z-10 tracking-wide">লগইন করুন</span>
+                        <span className="relative z-10 w-6 h-6 rounded-full bg-white/15 flex items-center justify-center group-hover/btn:translate-x-1 transition-transform duration-300">
+                          <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.4} />
+                        </span>
                       </>
                     )}
                   </button>
@@ -715,7 +707,7 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
 
               {/* PATIENT TAB 2: REGISTER FORM */}
               {activeTab === 'REGISTER' && otpStep === 'FORM' && (
-                <form onSubmit={handleSendRegistrationOtp} className="space-y-4">
+                <form key="patient-register-form" onSubmit={handleSendRegistrationOtp} className="space-y-4 animate-auth-crossfade">
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700">পুরো নাম</label>
                     <div className="flex items-center rounded-2xl bg-slate-50/90 hover:bg-white border border-slate-200 hover:border-slate-300 focus-within:border-sky-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-500/10 focus-within:shadow-md shadow-2xs transition-all duration-300 overflow-hidden group">
@@ -756,6 +748,7 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
                       value={regDistrict}
                       onChange={(districtName) => setRegDistrict(districtName)}
                       className="w-full"
+                      openDirection="up"
                     />
                   </div>
 
@@ -786,17 +779,19 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
                   <button
                     type="submit"
                     disabled={loading}
-                    className="group/btn relative w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 hover:from-sky-700 hover:via-sky-600 hover:to-sky-700 text-white font-black text-xs sm:text-sm shadow-md hover:shadow-xl hover:shadow-sky-500/30 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2 overflow-hidden disabled:opacity-50 cursor-pointer"
+                    className="group/btn relative w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs sm:text-sm shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2.5 overflow-hidden disabled:opacity-50 cursor-pointer"
                   >
-                    <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-in-out pointer-events-none" />
+                    <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 ease-in-out pointer-events-none" />
                     {loading ? (
                       <span className="relative z-10 inline-flex items-center gap-2">
                         <RotateCcw className="w-4 h-4 animate-spin" /> কোড পাঠানো হচ্ছে...
                       </span>
                     ) : (
                       <>
-                        <span className="relative z-10">ওটিপি কোড পাঠান</span>
-                        <ArrowRight className="relative z-10 w-4 h-4 group-hover/btn:translate-x-1 transition-transform duration-300" />
+                        <span className="relative z-10 tracking-wide">ওটিপি কোড পাঠান</span>
+                        <span className="relative z-10 w-6 h-6 rounded-full bg-white/15 flex items-center justify-center group-hover/btn:translate-x-1 transition-transform duration-300">
+                          <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.4} />
+                        </span>
                       </>
                     )}
                   </button>
@@ -1100,29 +1095,6 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
                 </button>
               </form>
 
-              {/* Demo Account Helpers */}
-              <div className="border-t border-slate-100 pt-4 space-y-2">
-                <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block text-center">
-                  ডেমো অ্যাকাউন্ট দিয়ে টেস্ট করুন
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDoctorDemoLogin('dr.shapla@cddoctors.com', 'password123')}
-                    className="p-2.5 rounded-2xl bg-sky-50 hover:bg-sky-100 text-sky-800 text-[11px] font-black border border-sky-200/80 transition-colors truncate text-center cursor-pointer shadow-2xs"
-                  >
-                    ডা. শাপলা খাতুন
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDoctorDemoLogin('dr.hasan@cddoctors.com', 'doctor123')}
-                    className="p-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-black border border-slate-200 transition-colors truncate text-center cursor-pointer shadow-2xs"
-                  >
-                    ডা. হাসান আলী
-                  </button>
-                </div>
-              </div>
-
               <div className="pt-2 text-center">
                 <Link
                   href="/doctor/register"
@@ -1216,29 +1188,6 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
                   </Link>
                 </div>
               </form>
-
-              {/* Quick Demo Hospitals list */}
-              <div className="border-t border-slate-100 pt-4 space-y-2">
-                <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block text-center">
-                  ১-ক্লিকে ডেমো হাসপাতাল ম্যানেজমেন্ট
-                </span>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {hospitalsList.slice(0, 3).map((h) => (
-                    <button
-                      key={h.id}
-                      type="button"
-                      onClick={() => handleHospitalQuickEnter(h.id)}
-                      className="p-2.5 rounded-2xl bg-slate-50/80 hover:bg-sky-50/80 text-slate-800 hover:text-sky-900 text-xs font-bold border border-slate-200/70 hover:border-sky-200 transition-colors flex items-center justify-between cursor-pointer"
-                    >
-                      <span className="truncate flex items-center gap-2">
-                        <Building2 className="w-3.5 h-3.5 text-sky-600" />
-                        <span>{h.name}</span>
-                      </span>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
           )}
 

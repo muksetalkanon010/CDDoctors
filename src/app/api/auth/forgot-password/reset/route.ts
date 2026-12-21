@@ -5,6 +5,13 @@ import { normalizeBdPhoneNumber, verifyOtpCode } from '@/lib/otpService';
 
 export async function POST(request: Request) {
   try {
+    const FORGOT_PASSWORD_ENABLED = false;
+    if (!FORGOT_PASSWORD_ENABLED) {
+      return NextResponse.json(
+        { error: 'পাসওয়ার্ড রিসেট সাময়িকভাবে বন্ধ আছে। অনুগ্রহ করে সাপোর্টে যোগাযোগ করুন।' },
+        { status: 403 }
+      );
+    }
     const { phone, otpCode, newPassword } = await request.json();
 
     if (!phone || !otpCode || !newPassword) {

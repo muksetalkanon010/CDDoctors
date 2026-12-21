@@ -11,8 +11,6 @@ import {
   Sunset, 
   Moon, 
   Check, 
-  ShieldCheck,
-  ChevronRight,
   TrendingUp,
   X,
   Loader2,
@@ -326,34 +324,39 @@ export default function SimpleMedicineSchedulePage() {
     );
   };
 
-  // Metrics
-  const totalDosesToday = schedules.reduce((acc, s) => acc + (s.isActive ? s.scheduledTimes.length : 0), 0);
-  const completedDosesToday = schedules.reduce((acc, s) => {
-    if (!s.isActive) return acc;
-    return acc + s.scheduledTimes.filter((t) => isDoseTaken(s, t)).length;
-  }, 0);
-
-  const progressPercent = totalDosesToday > 0 ? Math.round((completedDosesToday / totalDosesToday) * 100) : 0;
-
-  // Split into 3 simple time slots
-  const getSlot = (time: string) => {
+  // Split into 3 simple time slots (deduplicated: at most 1 entry per medicine per slot)
+  const getSlot = (time: string): 'MORNING' | 'AFTERNOON' | 'NIGHT' => {
     const hour = parseInt(time.split(':')[0], 10);
     if (hour >= 5 && hour < 12) return 'MORNING';
     if (hour >= 12 && hour < 18) return 'AFTERNOON';
     return 'NIGHT';
   };
 
-  const morningItems = schedules.flatMap((s) => 
-    s.scheduledTimes.filter((t) => getSlot(t) === 'MORNING').map((t) => ({ schedule: s, time: t }))
-  );
+  const buildSlotItems = (slot: 'MORNING' | 'AFTERNOON' | 'NIGHT') => {
+    const seen = new Set<string>();
+    const items: { schedule: MedicineScheduleItem; time: string }[] = [];
+    for (const s of schedules) {
+      if (!s.isActive) continue;
+      const key = s.medicineName.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      const matchedTime = s.scheduledTimes.find((t) => getSlot(t) === slot);
+      if (matchedTime) {
+        seen.add(key);
+        items.push({ schedule: s, time: matchedTime });
+      }
+    }
+    return items;
+  };
 
-  const noonItems = schedules.flatMap((s) => 
-    s.scheduledTimes.filter((t) => getSlot(t) === 'AFTERNOON').map((t) => ({ schedule: s, time: t }))
-  );
+  const morningItems = buildSlotItems('MORNING');
+  const noonItems = buildSlotItems('AFTERNOON');
+  const nightItems = buildSlotItems('NIGHT');
 
-  const nightItems = schedules.flatMap((s) => 
-    s.scheduledTimes.filter((t) => getSlot(t) === 'NIGHT').map((t) => ({ schedule: s, time: t }))
-  );
+  // Metrics (based on deduplicated daily doses)
+  const allTodayItems = [...morningItems, ...noonItems, ...nightItems];
+  const totalDosesToday = allTodayItems.length;
+  const completedDosesToday = allTodayItems.filter(({ schedule, time }) => isDoseTaken(schedule, time)).length;
+  const progressPercent = totalDosesToday > 0 ? Math.round((completedDosesToday / totalDosesToday) * 100) : 0;
 
   // Quick Add Medicine Handler
   const handleQuickAddMedicine = async (e: React.FormEvent) => {
@@ -804,25 +807,6 @@ export default function SimpleMedicineSchedulePage() {
           </div>
 
         </div>
-
-        {/* ========================================================================= */}
-        {/* 🌟 3. HEALTH LOCKER QUICK SHORTCUT */}
-        {/* ========================================================================= */}
-        <Link
-          href="/patient/vault"
-          className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs flex items-center justify-between hover:border-sky-300 transition-all group"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="text-sm font-black text-slate-900">ডিজিটাল হেলথ লকার</h4>
-              <p className="text-xs text-slate-500 font-medium">প্রেসক্রিপশন ও টেস্ট রিপোর্ট সংরক্ষিত রাখুন</p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-sky-600 group-hover:translate-x-0.5 transition-transform" />
-        </Link>
 
       </div>
 

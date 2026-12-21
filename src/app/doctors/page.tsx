@@ -1,6 +1,5 @@
 import { Metadata } from 'next';
-import { db } from '@/lib/db';
-import { FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
+import { getCachedDoctorsList } from '@/lib/cachedData';
 import DoctorsClientView from './DoctorsClientView';
 
 export const revalidate = 60;
@@ -39,90 +38,7 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
   const paramDistrict = searchParams?.district;
   const userDistrict = paramDistrict || null;
 
-  let doctors: any[] = [];
-
-  try {
-    const dbDoctors = await db.doctor.findMany({
-      where: {
-        status: 'ACTIVE',
-      },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        degrees: true,
-        specialization: true,
-        bmdcNumber: true,
-        experienceYears: true,
-        consultationFee: true,
-        chamberRoom: true,
-        phone: true,
-        createdAt: true,
-        isTelemedicineAvailable: true,
-        telemedicineFee: true,
-        status: true,
-        hospitalId: true,
-        departmentId: true,
-        hospital: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            address: true,
-            phone: true,
-            district: {
-              select: {
-                id: true,
-                nameBn: true,
-                nameEn: true,
-                slug: true,
-                division: {
-                  select: {
-                    id: true,
-                    nameBn: true,
-                    nameEn: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-        department: {
-          select: {
-            id: true,
-            nameBn: true,
-            nameEn: true,
-          },
-        },
-        schedules: {
-          select: {
-            id: true,
-            dayOfWeek: true,
-            startTime: true,
-            endTime: true,
-            chamberName: true,
-            chamberAddress: true,
-            roomNumber: true,
-            district: true,
-            consultationFee: true,
-            isTelemedicine: true,
-          },
-        },
-      },
-      orderBy: { experienceYears: 'desc' },
-    });
-
-    doctors = (dbDoctors || []).map((d: any) => {
-      const v = d.createdAt ? new Date(d.createdAt).getTime() : 1;
-      return {
-        ...d,
-        photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(d.id)}&v=${v}`,
-      };
-    });
-  } catch (err) {
-    console.error('Error fetching doctors:', err);
-    doctors = FALLBACK_DOCTORS;
-  }
+  const doctors = await getCachedDoctorsList();
 
   return (
     <DoctorsClientView

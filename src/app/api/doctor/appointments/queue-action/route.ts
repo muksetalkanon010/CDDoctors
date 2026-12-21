@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { action, appointmentId, doctorId, date } = body;
+    const { action, appointmentId, doctorId, date, chamberName } = body;
 
     if (!action) {
       return NextResponse.json({ error: 'অ্যাকশন টাইপ আবশ্যক।' }, { status: 400 });
@@ -18,12 +18,15 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'ডাক্তারের আইডি আবশ্যক।' }, { status: 400 });
       }
 
+      const chamberFilter = chamberName && chamberName !== 'ALL' ? { chamberName } : {};
+
       // Finish any currently active appointment (IN_CONSULTATION or CALLING)
       await db.appointment.updateMany({
         where: {
           doctorId,
           appointmentDate: todayDate,
           queueStatus: { in: ['IN_CONSULTATION', 'CALLING'] },
+          ...chamberFilter,
         },
         data: {
           queueStatus: 'COMPLETED',
@@ -39,6 +42,7 @@ export async function POST(request: Request) {
           appointmentDate: todayDate,
           queueStatus: 'WAITING',
           status: { not: 'CANCELLED' },
+          ...chamberFilter,
         },
         orderBy: {
           serialNumber: 'asc',

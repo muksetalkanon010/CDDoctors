@@ -18,9 +18,14 @@ export async function PUT(request: Request) {
     const body = await request.json();
     const {
       name,
+      nameEn,
       phone,
       degrees,
+      degreesBn,
       specialization,
+      specializationEn,
+      designationBn,
+      designationEn,
       bmdcNumber,
       experienceYears,
       consultationFee,
@@ -42,9 +47,14 @@ export async function PUT(request: Request) {
       where: { id: doctorId },
       data: {
         ...(name !== undefined && { name: String(name).trim() }),
+        ...(nameEn !== undefined && { nameEn: String(nameEn).trim() || null }),
         ...(phone !== undefined && { phone: String(phone).trim() }),
         ...(degrees !== undefined && { degrees: String(degrees).trim() }),
+        ...(degreesBn !== undefined && { degreesBn: String(degreesBn).trim() || null }),
         ...(specialization !== undefined && { specialization: String(specialization).trim() }),
+        ...(specializationEn !== undefined && { specializationEn: String(specializationEn).trim() || null }),
+        ...(designationBn !== undefined && { designationBn: String(designationBn).trim() || null }),
+        ...(designationEn !== undefined && { designationEn: String(designationEn).trim() || null }),
         ...(bmdcNumber !== undefined && { bmdcNumber: String(bmdcNumber).trim() }),
         ...(experienceYears !== undefined && { experienceYears: Math.max(0, parseInt(String(experienceYears), 10) || 0) }),
         ...(consultationFee !== undefined && { consultationFee: Math.max(0, parseInt(String(consultationFee), 10) || 0) }),
@@ -59,7 +69,11 @@ export async function PUT(request: Request) {
       include: {
         hospital: { select: { id: true, name: true, address: true, phone: true } },
         department: { select: { id: true, nameBn: true, nameEn: true } },
-        schedules: true,
+        schedules: {
+          include: {
+            hospital: { select: { id: true, name: true, address: true, phone: true } },
+          },
+        },
         walletTransactions: {
           orderBy: { createdAt: 'desc' },
           take: 10,
@@ -98,7 +112,11 @@ export async function PUT(request: Request) {
       include: {
         hospital: { select: { id: true, name: true, address: true, phone: true } },
         department: { select: { id: true, nameBn: true, nameEn: true } },
-        schedules: true,
+        schedules: {
+          include: {
+            hospital: { select: { id: true, name: true, address: true, phone: true } },
+          },
+        },
         walletTransactions: {
           orderBy: { createdAt: 'desc' },
           take: 10,

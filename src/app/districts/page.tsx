@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Metadata } from 'next';
-import { db } from '@/lib/db';
+import { getCachedDivisionsList } from '@/lib/cachedData';
 import { MapPin, Building2 } from 'lucide-react';
 
 export const revalidate = 60;
@@ -22,25 +22,7 @@ export const metadata: Metadata = {
 
 
 export default async function DistrictsPage() {
-  let divisions: any[] = [];
-
-  try {
-    const dbDivisions = await db.division.findMany({
-      include: {
-        districts: {
-          include: {
-            _count: { select: { hospitals: true } },
-          },
-          orderBy: { nameEn: 'asc' },
-        },
-      },
-      orderBy: { nameEn: 'asc' },
-    }).catch(() => []);
-
-    divisions = dbDivisions || [];
-  } catch (err) {
-    console.error('Error fetching divisions on Vercel:', err);
-  }
+  let divisions: any[] = await getCachedDivisionsList();
 
   if (divisions.length === 0) {
     divisions = [

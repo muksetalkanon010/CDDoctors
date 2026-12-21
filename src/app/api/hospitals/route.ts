@@ -105,7 +105,7 @@ export async function GET(request: Request) {
         {
           headers: {
             'Access-Control-Allow-Origin': '*',
-            'Cache-Control': 'no-store, max-age=0',
+            'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90',
           },
         }
       );
@@ -220,7 +220,7 @@ export async function GET(request: Request) {
       {
         headers: {
           'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'no-store, max-age=0',
+          'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90',
         },
       }
     );

@@ -30,6 +30,7 @@ export async function POST(request: Request) {
       patientAge,
       patientGender,
       chamberName,
+      hospitalId,
       visitReason,
       appointmentDate,
     } = body;
@@ -55,11 +56,14 @@ export async function POST(request: Request) {
     const dayOfWeek = dateObj.getDay();
     const schedule = doctor.schedules.find((s) => s.dayOfWeek === dayOfWeek) || doctor.schedules[0];
 
+    const finalChamber = chamberName || schedule?.chamberName || doctor.chamberAddress || doctor.chamberRoom || 'চেম্বার কাউন্টার';
+
     const result = await db.$transaction(async (tx) => {
       const lastAppt = await tx.appointment.findFirst({
         where: {
           doctorId,
           appointmentDate: todayDate,
+          ...(chamberName ? { chamberName } : {}),
         },
         orderBy: {
           serialNumber: 'desc',
@@ -88,13 +92,11 @@ export async function POST(request: Request) {
         estimatedTimeStr = 'সিরিয়াল অনুযায়ী';
       }
 
-      const finalChamber = chamberName || schedule?.chamberName || doctor.chamberAddress || doctor.chamberRoom || 'চেম্বার কাউন্টার';
-
       const appointment = await tx.appointment.create({
         data: {
           appointmentCode,
           serialNumber: nextSerial,
-          hospitalId: doctor.hospitalId || null,
+          hospitalId: hospitalId || doctor.hospitalId || null,
           doctorId,
           patientName,
           patientPhone: patientPhone || 'N/A',

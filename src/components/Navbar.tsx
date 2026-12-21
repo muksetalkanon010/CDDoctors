@@ -34,7 +34,6 @@ import {
   Video,
   ChevronDown
 } from 'lucide-react';
-import ProfileEditModal from './ProfileEditModal';
 import NotificationModal from './NotificationModal';
 import { getDistrictWithDivision } from './CustomLocationSelector';
 
@@ -45,7 +44,6 @@ export default function Navbar() {
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [isNavigatingBack, setIsNavigatingBack] = useState(false);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [notificationModalOpen, setNotificationModalOpen] = useState(false);
   const [user, setUser] = useState<{
     name: string;
@@ -159,7 +157,7 @@ export default function Navbar() {
     { name: 'ডাক্তার', href: '/doctors', icon: Stethoscope },
     { name: 'সিরিয়াল ট্র্যাকার', href: '/serial-tracker', icon: Activity },
     { name: 'মেডিসিন রুটিন', href: '/patient/med-schedule', icon: Pill },
-    { name: 'হেলথ লকার', href: '/patient/vault', icon: ShieldCheck },
+    { name: 'হেলথ হিস্ট্রি', href: '/patient/vault', icon: ShieldCheck },
     { name: 'রক্তদান', href: '/blood', icon: Droplet },
     { name: 'জরুরি সেবা', href: '/emergency', icon: Siren },
     { name: 'স্বাস্থ্যবার্তা', href: '/health-tips', icon: Sparkles },
@@ -174,14 +172,16 @@ export default function Navbar() {
     if (path.startsWith('/hospitals/')) return 'হাসপাতাল বিবরণ';
     if (path === '/serial-tracker' || path.startsWith('/track/')) return 'লাইভ সিরিয়াল ট্র্যাকার';
     if (path === '/patient/med-schedule') return 'মেডিসিন রুটিন';
-    if (path === '/patient/vault') return 'ডিজিটাল মেডিকেল লকার';
+    if (path === '/patient/vault') return 'হেলথ হিস্ট্রি';
     if (path === '/patient/scanner') return 'প্রেসক্রিপশন স্ক্যানার';
     if (path === '/blood') return 'রক্তদান নেটওয়ার্ক';
+    if (path === '/blood/register') return 'রক্তদাতা নিবন্ধন';
     if (path === '/emergency') return 'জরুরি হেল্পলাইন';
     if (path === '/health-tips') return 'স্বাস্থ্যবার্তা ও পরামর্শ';
     if (path.startsWith('/book/')) return 'ডাক্তার চেম্বার ও সিরিয়াল';
     if (path === '/notifications' || path.startsWith('/notifications/')) return 'নোটিফিকেশন';
     if (path === '/districts') return 'জেলা নির্বাচন';
+    if (path === '/profile') return 'Edit Profile';
     return 'CD Doctors';
   };
 
@@ -228,7 +228,7 @@ export default function Navbar() {
               {/* User Avatar & Greeting */}
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => user ? setProfileModalOpen(true) : router.push('/login')}
+                  onClick={() => router.push(user ? '/profile' : '/login')}
                   className="relative w-[40px] h-[40px] rounded-full border-2 border-white overflow-hidden shadow-sm bg-[#E4E6EB] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
                   aria-label={user?.name || 'Guest Visitor'}
                 >
@@ -359,7 +359,7 @@ export default function Navbar() {
                 <p className={`text-[10px] font-semibold tracking-wide mt-0.5 ${
                   isRedHeader ? 'text-rose-100' : 'text-slate-500'
                 }`}>
-                  Digital Healthcare Platform
+                  Your Smartest Health Partner
                 </p>
               </div>
             </Link>
@@ -410,7 +410,7 @@ export default function Navbar() {
               {user ? (
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => setProfileModalOpen(true)}
+                    onClick={() => router.push('/profile')}
                     className={`flex items-center gap-2 p-1.5 pl-2.5 pr-3.5 rounded-full border shadow-2xs transition-all cursor-pointer shrink-0 ${
                       isRedHeader
                         ? 'bg-white/20 hover:bg-white/30 text-white border-white/30'
@@ -593,12 +593,12 @@ export default function Navbar() {
                     type="button"
                     onClick={() => {
                       closeMobileMenu();
-                      setProfileModalOpen(true);
+                      router.push('/profile');
                     }}
                     className="w-full py-2.5 px-4 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
                   >
                     <Edit3 className="w-3.5 h-3.5 text-sky-600" />
-                    <span>Edit Profile (প্রোফাইল এডিট)</span>
+                    <span>Edit Profile</span>
                   </button>
 
                   <button
@@ -607,7 +607,7 @@ export default function Navbar() {
                     className="w-full py-2.5 px-4 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 hover:text-rose-800 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
                   >
                     <LogOut className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Sign Out (লগআউট)</span>
+                    <span>Sign Out</span>
                   </button>
                 </div>
               ) : (
@@ -628,16 +628,6 @@ export default function Navbar() {
         </div>
       )}
 
-      {/* Profile Edit Modal */}
-      {profileModalOpen && user && (
-        <ProfileEditModal
-          isOpen={profileModalOpen}
-          onClose={() => setProfileModalOpen(false)}
-          user={user}
-          onProfileUpdated={handleProfileUpdated}
-          onLogout={handleLogout}
-        />
-      )}
     </>
   );
 }

@@ -96,14 +96,19 @@ interface DistrictSelectDropdownProps {
   onChange: (district: string) => void;
   label?: string;
   className?: string;
+  openDirection?: 'down' | 'up';
+  accent?: 'sky' | 'rose';
 }
 
 export default function DistrictSelectDropdown({
   value,
   onChange,
-  label = 'আপনার জেলা / লোকেশন',
+  label = 'আপনার জেলা',
   className = '',
+  openDirection = 'down',
+  accent = 'sky',
 }: DistrictSelectDropdownProps) {
+  const isRose = accent === 'rose';
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -158,12 +163,18 @@ export default function DistrictSelectDropdown({
         onClick={() => setIsOpen(!isOpen)}
         className={`w-full flex items-center justify-between rounded-2xl bg-slate-50/90 hover:bg-white border transition-all duration-200 px-3.5 py-3 shadow-2xs group cursor-pointer text-left ${
           isOpen
-            ? 'border-sky-500 bg-white ring-4 ring-sky-500/10'
+            ? isRose
+              ? 'border-rose-500 bg-white ring-4 ring-rose-500/10'
+              : 'border-sky-500 bg-white ring-4 ring-sky-500/10'
             : 'border-slate-200 hover:border-slate-300'
         }`}
       >
         <div className="flex items-center gap-2.5 truncate">
-          <MapPin className="w-4 h-4 text-slate-400 group-hover:text-sky-600 transition-colors shrink-0" />
+          <MapPin
+            className={`w-4 h-4 text-slate-400 transition-colors shrink-0 ${
+              isRose ? 'group-hover:text-rose-600' : 'group-hover:text-sky-600'
+            }`}
+          />
           <span className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
             {selectedDistrictName}
           </span>
@@ -171,17 +182,25 @@ export default function DistrictSelectDropdown({
 
         <ChevronDown
           className={`w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0 ${
-            isOpen ? 'rotate-180 text-sky-600' : ''
+            isOpen ? (isRose ? 'rotate-180 text-rose-600' : 'rotate-180 text-sky-600') : ''
           }`}
         />
       </button>
 
       {/* Simple Clean Dropdown Popover */}
       {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-1.5 z-[9999] bg-white rounded-2xl border border-slate-200 shadow-xl p-2 space-y-1.5 animate-in fade-in zoom-in-95 duration-150">
+        <div
+          className={`absolute left-0 right-0 z-[9999] bg-white rounded-2xl border border-slate-200/90 shadow-[0_14px_40px_-10px_rgba(15,23,42,0.16)] p-2 space-y-1.5 animate-in fade-in zoom-in-95 duration-150 ${
+            openDirection === 'up' ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-1.5 origin-top'
+          }`}
+        >
           
           {/* Simple Search Input */}
-          <div className="relative flex items-center rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 focus-within:bg-white focus-within:border-sky-500 transition-all">
+          <div
+            className={`relative flex items-center rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 focus-within:bg-white transition-all ${
+              isRose ? 'focus-within:border-rose-500' : 'focus-within:border-sky-500'
+            }`}
+          >
             <Search className="w-3.5 h-3.5 text-slate-400 mr-2 shrink-0" />
             <input
               ref={searchInputRef}
@@ -203,7 +222,7 @@ export default function DistrictSelectDropdown({
           </div>
 
           {/* 64 District List in Bengali Alphabetical Order */}
-          <div className="max-h-56 overflow-y-auto space-y-0.5 overscroll-contain">
+          <div className="max-h-52 overflow-y-auto space-y-0.5 overscroll-contain pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200 hover:[&::-webkit-scrollbar-thumb]:bg-slate-300">
             {(!search || 'সকল জেলা সমগ্র বাংলাদেশ all'.includes(search.toLowerCase())) && (
               <button
                 type="button"
@@ -213,12 +232,16 @@ export default function DistrictSelectDropdown({
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-semibold transition-colors cursor-pointer ${
                   selectedDistrictName === 'সকল জেলা'
-                    ? 'bg-sky-50 text-sky-700 font-bold'
+                    ? isRose
+                      ? 'bg-rose-50 text-rose-700 font-bold'
+                      : 'bg-sky-50 text-sky-700 font-bold'
                     : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
                 <span>সকল জেলা (সমগ্র বাংলাদেশ)</span>
-                {selectedDistrictName === 'সকল জেলা' && <Check className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
+                {selectedDistrictName === 'সকল জেলা' && (
+                  <Check className={`w-3.5 h-3.5 shrink-0 ${isRose ? 'text-rose-600' : 'text-sky-600'}`} />
+                )}
               </button>
             )}
             {filteredDistricts.length === 0 ? (
@@ -238,12 +261,16 @@ export default function DistrictSelectDropdown({
                     }}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-semibold transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-sky-50 text-sky-700 font-bold'
+                        ? isRose
+                          ? 'bg-rose-50 text-rose-700 font-bold'
+                          : 'bg-sky-50 text-sky-700 font-bold'
                         : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
                     <span>{item.nameBn}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
+                    {isSelected && (
+                      <Check className={`w-3.5 h-3.5 shrink-0 ${isRose ? 'text-rose-600' : 'text-sky-600'}`} />
+                    )}
                   </button>
                 );
               })

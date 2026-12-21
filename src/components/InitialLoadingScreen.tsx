@@ -135,8 +135,8 @@ export default function InitialLoadingScreen() {
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-[#0A192F] font-sans">
             CD Doctors
           </h1>
-          <p className="text-[11px] sm:text-xs font-extrabold tracking-[0.28em] text-[#0284C7] uppercase">
-            Digital Healthcare Platform
+          <p className="text-[11px] sm:text-xs font-extrabold tracking-[0.2em] text-[#0284C7] uppercase">
+            Your Smartest Health Partner
           </p>
         </div>
 

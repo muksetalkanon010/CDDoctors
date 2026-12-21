@@ -583,7 +583,30 @@ html.hide-nav-for-modal .floating-ai-button {
 }
 
 .animate-auth-crossfade {
-  animation: authTabCrossfade 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: authTabCrossfade 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.no-scrollbar-page,
+.no-scrollbar-page body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar-page::-webkit-scrollbar,
+.no-scrollbar-page body::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes fieldShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.animate-field-shake {
+  animation: fieldShake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 /* 🚀 Ultra-Smooth Native Instagram Sheet Drawer Animation (Pure Physical Slide - No Fade) */

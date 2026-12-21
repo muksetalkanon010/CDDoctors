@@ -21,6 +21,9 @@ export async function GET() {
         hospital: { select: { id: true, name: true, address: true, phone: true } },
         department: { select: { id: true, nameBn: true, nameEn: true } },
         schedules: {
+          include: {
+            hospital: { select: { id: true, name: true, address: true, phone: true } },
+          },
           orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
         },
         walletTransactions: {
@@ -58,8 +61,13 @@ export async function GET() {
         email: doctor.email,
         phone: doctor.phone,
         status: doctor.status,
+        nameEn: doctor.nameEn,
         degrees: doctor.degrees,
+        degreesBn: doctor.degreesBn,
         specialization: doctor.specialization,
+        specializationEn: doctor.specializationEn,
+        designationBn: doctor.designationBn,
+        designationEn: doctor.designationEn,
         bmdcNumber: doctor.bmdcNumber,
         experienceYears: doctor.experienceYears,
         consultationFee: doctor.consultationFee,

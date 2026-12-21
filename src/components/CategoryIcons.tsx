@@ -97,7 +97,7 @@ export function LockerIllustratedIcon({ className = "w-11 h-11" }: IconProps) {
   return (
     <img 
       src="/images/locker-icon.png" 
-      alt="লকার" 
+      alt="হেলথ হিস্ট্রি" 
       className={`${className} object-contain select-none`} 
     />
   );

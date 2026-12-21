@@ -364,8 +364,17 @@ function HospitalTvDisplayContent() {
         let nextDoctors: any[] = data.doctors || [];
         if (data.tvScreen) {
           const remoteSingleDoctorId = data.tvScreen.doctorId || null;
-          setLockedByPairing(Boolean(remoteSingleDoctorId));
-          setFocusedDoctorId(remoteSingleDoctorId);
+          if (remoteSingleDoctorId) {
+            setLockedByPairing(true);
+            setFocusedDoctorId(remoteSingleDoctorId);
+          } else {
+            setLockedByPairing((prevLocked) => {
+              if (prevLocked) {
+                setFocusedDoctorId(null);
+              }
+              return false;
+            });
+          }
           setCustomTickerText(data.tvScreen.tickerText || '');
 
           if (!remoteSingleDoctorId && Array.isArray(data.tvScreen.visibleDoctorIds) && data.tvScreen.visibleDoctorIds.length > 0) {
@@ -451,11 +460,13 @@ function HospitalTvDisplayContent() {
     }
   };
 
-  // Tap/click on any empty area toggles fullscreen without blocking buttons or doctor cards
+  // Tap/click on any empty area enters fullscreen without exiting it accidentally
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (target.closest('button, a, [data-tv-card="true"]')) return;
-    toggleFullscreen();
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
   };
 
   const isSingleModeActive = Boolean(

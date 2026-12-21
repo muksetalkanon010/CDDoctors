@@ -33,11 +33,11 @@ export async function POST(request: Request) {
     }
 
     // Validate Bangladesh phone number format (11 digits starting with 01)
-    const cleanedPhone = phone.trim();
-    const bdPhoneRegex = /^01[3-9]\d{8}$/;
+    const cleanedPhone = phone.trim().replace(/\D/g, '');
+    const bdPhoneRegex = /^01\d{9}$/;
     if (!bdPhoneRegex.test(cleanedPhone)) {
       return NextResponse.json(
-        { error: 'Please enter a valid Bangladesh mobile number (e.g. 01712345678).' },
+        { error: 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু, যেমন: 01712345678)।' },
         { status: 400 }
       );
     }
@@ -89,9 +89,10 @@ export async function POST(request: Request) {
       ? `${effectiveAddress}, ${district.trim()}`
       : effectiveAddress;
 
-    // Create donor record with status: pending
+    // Create donor record with status: pending & linked userId
     const newDonor = await db.bloodDonor.create({
       data: {
+        userId: session.userId,
         fullName: fullName.trim(),
         phone: cleanedPhone,
         bloodGroup,

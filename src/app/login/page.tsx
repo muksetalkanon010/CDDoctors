@@ -26,6 +26,18 @@ import DistrictSelectDropdown from '@/components/DistrictSelectDropdown';
 export default function LoginPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'LOGIN' | 'REGISTER' | 'FORGOT_PASSWORD'>('LOGIN');
+  const formContentRef = useRef<HTMLDivElement | null>(null);
+  const [formHeight, setFormHeight] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    const el = formContentRef.current;
+    if (!el) return;
+    const updateHeight = () => setFormHeight(el.offsetHeight);
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeTab]);
 
   // Login form state
   const [loginPhone, setLoginPhone] = useState('');
@@ -297,7 +309,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-sky-50/50 via-white to-slate-50">
+    <div className="min-h-[85vh] flex items-start justify-center pt-10 sm:pt-16 pb-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-sky-50/50 via-white to-slate-50">
       <div className="max-w-md w-full space-y-8">
         
         {/* Brand Header */}
@@ -316,16 +328,16 @@ export default function LoginPage() {
                 <span className="inline-block w-2 h-2 rounded-full bg-sky-500 ml-1"></span>
               </div>
               <div className="text-[10px] font-extrabold text-sky-700 tracking-wider uppercase mt-1">
-                Digital Healthcare Platform
+                Your Smartest Health Partner
               </div>
             </div>
           </Link>
           <div className="space-y-1">
             <h2 className="text-2xl font-black text-nuvicaNavy-900 tracking-tight">
-              {activeTab === 'LOGIN' ? 'অ্যাকাউন্টে প্রবেশ করুন' : activeTab === 'REGISTER' ? 'নতুন অ্যাকাউন্ট তৈরি করুন' : 'পাসওয়ার্ড পুনরুদ্ধার'}
+              {activeTab === 'LOGIN' ? 'Sign In to Your Account' : activeTab === 'REGISTER' ? 'Create Your Account' : 'Reset Password'}
             </h2>
             <p className="text-xs text-slate-500 font-medium">
-              চুয়াডাঙ্গার হাসপাতাল, বিশেষজ্ঞ ডাক্তার ও জরুরি স্বাস্থ্যসেবা
+              বাংলাদেশের অন্যতম আধুনিক ও নির্ভরযোগ্য হেলথ-টেক প্ল্যাটফর্ম
             </p>
           </div>
         </div>
@@ -333,19 +345,23 @@ export default function LoginPage() {
         {/* Main Card Container */}
         <div className="bg-white/95 backdrop-blur-xl p-7 sm:p-9 rounded-[32px] border border-slate-200/90 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.08)] hover:shadow-[0_25px_70px_-15px_rgba(15,23,42,0.12)] transition-all duration-500 space-y-6">
           
-          {/* Top Switcher Tabs (Login vs Register) */}
+          {/* Top Switcher Tabs (Login vs Register) with Smooth Sliding Pill */}
           {activeTab !== 'FORGOT_PASSWORD' && (
-            <div className="p-1.5 bg-slate-100/90 backdrop-blur-md rounded-2xl border border-slate-200/70 shadow-inner flex gap-1.5">
+            <div className="relative p-1.5 bg-slate-100/90 backdrop-blur-md rounded-2xl border border-slate-200/70 shadow-inner grid grid-cols-2">
+              <div
+                aria-hidden="true"
+                className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] rounded-xl bg-white shadow-sm border border-slate-100 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  activeTab === 'REGISTER' ? 'translate-x-full' : 'translate-x-0'
+                }`}
+              />
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('LOGIN');
                   clearMessages();
                 }}
-                className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all duration-300 ease-out flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeTab === 'LOGIN'
-                    ? 'bg-white text-sky-700 shadow-md shadow-slate-300/30 scale-[1.01] -translate-y-0.5 border border-slate-100'
-                    : 'text-slate-500 hover:text-nuvicaNavy-900 hover:bg-white/60'
+                className={`relative z-10 py-2.5 rounded-xl font-black text-xs transition-colors duration-200 flex items-center justify-center cursor-pointer ${
+                  activeTab === 'LOGIN' ? 'text-sky-700' : 'text-slate-500 hover:text-nuvicaNavy-900'
                 }`}
               >
                 <span>লগইন</span>
@@ -356,10 +372,8 @@ export default function LoginPage() {
                   setActiveTab('REGISTER');
                   clearMessages();
                 }}
-                className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all duration-300 ease-out flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeTab === 'REGISTER'
-                    ? 'bg-white text-sky-700 shadow-md shadow-slate-300/30 scale-[1.01] -translate-y-0.5 border border-slate-100'
-                    : 'text-slate-500 hover:text-nuvicaNavy-900 hover:bg-white/60'
+                className={`relative z-10 py-2.5 rounded-xl font-black text-xs transition-colors duration-200 flex items-center justify-center cursor-pointer ${
+                  activeTab === 'REGISTER' ? 'text-sky-700' : 'text-slate-500 hover:text-nuvicaNavy-900'
                 }`}
               >
                 <span>সাইন-আপ</span>
@@ -383,11 +397,17 @@ export default function LoginPage() {
             </div>
           )}
 
+          {/* Smooth 500ms Height-Morphing Form Area */}
+          <div
+            style={{ height: formHeight ? `${formHeight}px` : 'auto' }}
+            className="overflow-hidden transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          >
+            <div ref={formContentRef} className="pt-0.5 pb-2">
           {/* ========================================================
               TAB 1: LOGIN FORM
               ======================================================== */}
           {activeTab === 'LOGIN' && (
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <form key="login-form" onSubmit={handleLoginSubmit} className="space-y-4 animate-auth-crossfade">
               {/* Phone Input with +88 fixed badge */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">মোবাইল নম্বর</label>
@@ -410,18 +430,6 @@ export default function LoginPage() {
               <div className="space-y-1.5">
                 <div className="flex justify-between items-center">
                   <label className="text-xs font-bold text-slate-700">পাসওয়ার্ড</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('FORGOT_PASSWORD');
-                      setForgotPhone(loginPhone);
-                      setForgotStep('PHONE');
-                      clearMessages();
-                    }}
-                    className="relative text-[11px] font-bold text-sky-600 hover:text-sky-700 transition-colors after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 hover:after:w-full after:h-[1px] after:bg-sky-600 after:transition-all after:duration-300 cursor-pointer"
-                  >
-                    পাসওয়ার্ড ভুলে গেছেন?
-                  </button>
                 </div>
                 <div className="flex items-center rounded-2xl bg-slate-50/90 hover:bg-white border border-slate-200 hover:border-slate-300 focus-within:border-sky-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-500/10 focus-within:shadow-md shadow-2xs transition-all duration-300 overflow-hidden group">
                   <div className="pl-3.5 pr-2 py-3 text-slate-400 group-focus-within:text-sky-600 transition-colors shrink-0">
@@ -445,21 +453,23 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              {/* Submit Button with Hover Glare & Elevation */}
+              {/* Submit Button with Refined Gradient & Sleek Arrow Badge */}
               <button
                 type="submit"
                 disabled={loading}
-                className="group/btn relative w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 hover:from-sky-700 hover:via-sky-600 hover:to-sky-700 text-white font-black text-xs sm:text-sm shadow-md hover:shadow-xl hover:shadow-sky-500/30 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2 overflow-hidden disabled:opacity-50 cursor-pointer"
+                className="group/btn relative w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs sm:text-sm shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2.5 overflow-hidden disabled:opacity-50 cursor-pointer"
               >
-                <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-in-out pointer-events-none" />
+                <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 ease-in-out pointer-events-none" />
                 {loading ? (
                   <span className="relative z-10 inline-flex items-center gap-2">
                     <RotateCcw className="w-4 h-4 animate-spin" /> লগইন হচ্ছে...
                   </span>
                 ) : (
                   <>
-                    <span className="relative z-10">লগইন করুন</span>
-                    <ArrowRight className="relative z-10 w-4 h-4 group-hover/btn:translate-x-1 transition-transform duration-300" />
+                    <span className="relative z-10 tracking-wide">লগইন করুন</span>
+                    <span className="relative z-10 w-6 h-6 rounded-full bg-white/15 flex items-center justify-center group-hover/btn:translate-x-1 transition-transform duration-300">
+                      <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.4} />
+                    </span>
                   </>
                 )}
               </button>
@@ -470,7 +480,7 @@ export default function LoginPage() {
               TAB 2: REGISTER FORM (DIRECT 1-STEP, NO OTP REQUIRED)
               ======================================================== */}
           {activeTab === 'REGISTER' && (
-            <form onSubmit={handleDirectRegister} className="space-y-4">
+            <form key="register-form" onSubmit={handleDirectRegister} className="space-y-4 animate-auth-crossfade">
               {/* Full Name */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">পুরো নাম</label>
@@ -537,14 +547,15 @@ export default function LoginPage() {
               <DistrictSelectDropdown
                 value={regDistrict}
                 onChange={setRegDistrict}
-                label="আপনার জেলা / লোকেশন"
+                label="আপনার জেলা"
+                openDirection="up"
               />
 
               {/* Instant Register Button */}
               <button
                 type="submit"
                 disabled={loading}
-                className="group/btn relative w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 hover:from-sky-700 hover:via-sky-600 hover:to-sky-700 text-white font-black text-xs sm:text-sm shadow-md hover:shadow-xl hover:shadow-sky-500/30 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2 overflow-hidden disabled:opacity-50 cursor-pointer"
+                className="group/btn relative w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs sm:text-sm shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2.5 overflow-hidden disabled:opacity-50 cursor-pointer"
               >
                 <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-in-out pointer-events-none" />
                 {loading ? (
@@ -553,8 +564,11 @@ export default function LoginPage() {
                   </span>
                 ) : (
                   <>
-                    <UserPlus className="relative z-10 w-4 h-4 group-hover/btn:scale-110 transition-transform" />
-                    <span className="relative z-10">অ্যাকাউন্ট তৈরি করুন</span>
+                    <UserPlus className="relative z-10 w-4 h-4 group-hover/btn:scale-110 transition-transform duration-300" />
+                    <span className="relative z-10 tracking-wide">অ্যাকাউন্ট তৈরি করুন</span>
+                    <span className="relative z-10 w-6 h-6 rounded-full bg-white/15 flex items-center justify-center group-hover/btn:translate-x-1 transition-transform duration-300">
+                      <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.4} />
+                    </span>
                   </>
                 )}
               </button>
@@ -600,7 +614,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="group/btn relative w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-sky-600 via-sky-500 to-sky-600 hover:from-sky-700 hover:via-sky-600 hover:to-sky-700 text-white font-black text-xs sm:text-sm shadow-md hover:shadow-xl hover:shadow-sky-500/30 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2 overflow-hidden disabled:opacity-50 cursor-pointer"
+                className="group/btn relative w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-black text-xs sm:text-sm shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 ease-out flex items-center justify-center gap-2.5 overflow-hidden disabled:opacity-50 cursor-pointer"
               >
                 <span className="absolute inset-0 -translate-x-full group-hover/btn:translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-in-out pointer-events-none" />
                 {loading ? (
@@ -726,6 +740,8 @@ export default function LoginPage() {
               </button>
             </form>
           )}
+            </div>
+          </div>
 
         </div>
       </div>

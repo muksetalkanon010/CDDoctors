@@ -9,6 +9,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const doctorId = searchParams.get('doctorId');
     const date = searchParams.get('date') || new Date().toISOString().split('T')[0];
+    const chamber = searchParams.get('chamber');
 
     if (!doctorId) {
       return NextResponse.json({ error: 'Doctor ID is required' }, { status: 400 });
@@ -28,6 +29,7 @@ export async function GET(request: Request) {
       where: {
         doctorId,
         appointmentDate: date,
+        ...(chamber && chamber !== 'ALL' ? { chamberName: chamber } : {}),
       },
       orderBy: [
         { serialNumber: 'asc' },

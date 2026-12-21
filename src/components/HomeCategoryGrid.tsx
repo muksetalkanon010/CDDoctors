@@ -31,12 +31,6 @@ const CATEGORIES: CategoryItem[] = [
     icon: DoctorIllustratedIcon,
   },
   { 
-    id: 'telemedicine', 
-    name: 'টেলিমেডিসিন', 
-    href: '/telemedicine', 
-    icon: TelemedicineIllustratedIcon,
-  },
-  { 
     id: 'hospitals', 
     name: 'হাসপাতাল', 
     href: '/hospitals', 
@@ -55,6 +49,12 @@ const CATEGORIES: CategoryItem[] = [
     icon: BloodIllustratedIcon,
   },
   { 
+    id: 'emergency', 
+    name: 'অ্যাম্বুলেন্স', 
+    href: '/emergency', 
+    icon: AmbulanceIllustratedIcon,
+  },
+  { 
     id: 'medicine', 
     name: 'মেডিসিন', 
     href: '/patient/med-schedule', 
@@ -62,7 +62,7 @@ const CATEGORIES: CategoryItem[] = [
   },
   { 
     id: 'vault', 
-    name: 'লকার', 
+    name: 'হেলথ হিস্ট্রি', 
     href: '/patient/vault', 
     icon: LockerIllustratedIcon,
   },
@@ -73,16 +73,16 @@ const CATEGORIES: CategoryItem[] = [
     icon: ScannerIllustratedIcon,
   },
   { 
-    id: 'emergency', 
-    name: 'অ্যাম্বুলেন্স', 
-    href: '/emergency', 
-    icon: AmbulanceIllustratedIcon,
-  },
-  { 
     id: 'health-tips', 
     name: 'স্বাস্থ্যবার্তা', 
     href: '/health-tips', 
     icon: HealthTipsIllustratedIcon,
+  },
+  { 
+    id: 'telemedicine', 
+    name: 'টেলিমেডিসিন', 
+    href: '/telemedicine', 
+    icon: TelemedicineIllustratedIcon,
   },
 ];
 

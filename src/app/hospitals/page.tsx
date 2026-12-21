@@ -1,7 +1,6 @@
 import { Metadata } from 'next';
-import { db } from '@/lib/db';
+import { getCachedHospitalsList } from '@/lib/cachedData';
 import HospitalsClientView from './HospitalsClientView';
-import { FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 
 export const revalidate = 60;
 
@@ -36,58 +35,7 @@ export default async function HospitalsPage({ searchParams }: PageProps) {
   const paramDistrict = searchParams?.district;
   const userDistrict = paramDistrict || null;
 
-  let hospitals: any[] = [];
-
-  try {
-    const dbHospitals = await db.hospital.findMany({
-      where: {
-        status: { in: ['ACTIVE', 'APPROVED'] },
-      },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        hospitalType: true,
-        address: true,
-        phone: true,
-        emergencyPhone: true,
-        updatedAt: true,
-        isFeatured: true,
-        status: true,
-        districtId: true,
-        district: {
-          select: {
-            id: true,
-            nameBn: true,
-            nameEn: true,
-            slug: true,
-            division: {
-              select: {
-                id: true,
-                nameBn: true,
-                nameEn: true,
-              },
-            },
-          },
-        },
-        facilities: { select: { id: true, facilityName: true } },
-        _count: { select: { doctors: true, departments: true, reviews: true } },
-      },
-      orderBy: [{ isFeatured: 'desc' }, { name: 'asc' }],
-    });
-
-    hospitals = (dbHospitals || []).map((h: any) => {
-      const v = h.updatedAt ? new Date(h.updatedAt).getTime() : 1;
-      return {
-        ...h,
-        logoUrl: `/api/media/image?type=hospital-logo&id=${encodeURIComponent(h.id)}&v=${v}`,
-        coverUrl: `/api/media/image?type=hospital-cover&id=${encodeURIComponent(h.id)}&v=${v}`,
-      };
-    });
-  } catch (err) {
-    console.error('Error fetching hospitals on Vercel, using fallback:', err);
-    hospitals = FALLBACK_HOSPITALS;
-  }
+  const hospitals = await getCachedHospitalsList();
 
   return (
     <HospitalsClientView

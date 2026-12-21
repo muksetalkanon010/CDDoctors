@@ -66,23 +66,53 @@ export async function POST(req: Request) {
         if (createdItem) {
           savedPrescriptionId = createdItem.id;
 
-          // Automatically create active medicine schedules
+          // Automatically create or update active medicine schedules (avoid duplicates)
+          const existingActive = await (db as any).medicineReminderSchedule
+            .findMany({ where: { userId, isActive: true } })
+            .catch(() => []);
+
           for (const med of result.medicines) {
-            await (db as any).medicineReminderSchedule.create({
-              data: {
-                userId: userId,
-                prescriptionId: createdItem.id,
-                medicineName: med.name,
-                genericName: med.genericName || null,
-                dosage: med.dosage,
-                timing: med.timing,
-                scheduledTimesJson: JSON.stringify(med.scheduledTimes),
-                durationDays: med.durationDays,
-                startDate: new Date().toISOString().split('T')[0],
-                instructions: med.instructions || null,
-                isActive: true,
-              },
-            }).catch(() => null);
+            const cleanName = String(med.name || '').trim();
+            if (!cleanName) continue;
+            const match = existingActive.find(
+              (s: any) => String(s.medicineName || '').trim().toLowerCase() === cleanName.toLowerCase()
+            );
+
+            if (match) {
+              await (db as any).medicineReminderSchedule
+                .update({
+                  where: { id: match.id },
+                  data: {
+                    prescriptionId: createdItem.id,
+                    genericName: med.genericName || match.genericName || null,
+                    dosage: med.dosage,
+                    timing: med.timing,
+                    scheduledTimesJson: JSON.stringify(med.scheduledTimes),
+                    durationDays: med.durationDays,
+                    startDate: new Date().toISOString().split('T')[0],
+                    instructions: med.instructions || null,
+                  },
+                })
+                .catch(() => null);
+            } else {
+              await (db as any).medicineReminderSchedule
+                .create({
+                  data: {
+                    userId: userId,
+                    prescriptionId: createdItem.id,
+                    medicineName: cleanName,
+                    genericName: med.genericName || null,
+                    dosage: med.dosage,
+                    timing: med.timing,
+                    scheduledTimesJson: JSON.stringify(med.scheduledTimes),
+                    durationDays: med.durationDays,
+                    startDate: new Date().toISOString().split('T')[0],
+                    instructions: med.instructions || null,
+                    isActive: true,
+                  },
+                })
+                .catch(() => null);
+            }
           }
         }
       } catch (dbErr: any) {
