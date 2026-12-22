@@ -117,7 +117,12 @@ export async function POST(request: Request) {
           experienceYears: Number(experienceYears) || 5,
           bio: bio || `Senior consultant in ${specialization}.`,
           treatedDiseases: treatedDiseases || null,
-          consultationFee: Number(consultationFee) || 800,
+          consultationFee:
+            consultationFee === '' || consultationFee === null || consultationFee === undefined
+              ? null
+              : Number.isFinite(Number(consultationFee))
+              ? Number(consultationFee)
+              : null,
           chamberRoom: chamberRoom || 'Chamber 101',
           phone: phone || '+880 1800-000000',
           photoUrl: photoUrl || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=400&auto=format&fit=crop&q=80',
@@ -133,7 +138,7 @@ export async function POST(request: Request) {
         doctorId: string;
         hospitalId: string;
         roomNumber: string;
-        consultationFee: number;
+        consultationFee: number | null;
         dayOfWeek: number;
         startTime: string;
         endTime: string;
@@ -151,7 +156,12 @@ export async function POST(request: Request) {
               doctorId: doctor.id,
               hospitalId: hId,
               roomNumber: chamberRoom || 'Chamber 101',
-              consultationFee: Number(consultationFee) || 800,
+              consultationFee:
+                consultationFee === '' || consultationFee === null || consultationFee === undefined
+                  ? null
+                  : Number.isFinite(Number(consultationFee))
+                  ? Number(consultationFee)
+                  : null,
               dayOfWeek: Number(d),
               startTime: start,
               endTime: end,
@@ -168,7 +178,12 @@ export async function POST(request: Request) {
             doctorId: doctor.id,
             hospitalId: hId,
             roomNumber: chamberRoom || 'Chamber 101',
-            consultationFee: Number(consultationFee) || 800,
+            consultationFee:
+              consultationFee === '' || consultationFee === null || consultationFee === undefined
+                ? null
+                : Number.isFinite(Number(consultationFee))
+                ? Number(consultationFee)
+                : null,
             dayOfWeek: day,
             startTime: '17:00',
             endTime: '20:00',

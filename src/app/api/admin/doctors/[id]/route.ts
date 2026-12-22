@@ -82,6 +82,15 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       }
     }
 
+    const parsedFee: number | null | undefined =
+      consultationFee === '' || consultationFee === null
+        ? null
+        : consultationFee !== undefined
+        ? Number.isFinite(Number(consultationFee))
+          ? Number(consultationFee)
+          : null
+        : existingDoctor.consultationFee;
+
     const updateData: any = {
       name: name || existingDoctor.name,
       slug: doctorSlug,
@@ -91,7 +100,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       experienceYears: experienceYears !== undefined ? Number(experienceYears) : existingDoctor.experienceYears,
       bio: bio !== undefined ? bio : existingDoctor.bio,
       treatedDiseases: treatedDiseases !== undefined ? treatedDiseases : (existingDoctor as any).treatedDiseases || null,
-      consultationFee: consultationFee !== undefined ? Number(consultationFee) : existingDoctor.consultationFee,
+      consultationFee: parsedFee,
       chamberRoom: chamberRoom || existingDoctor.chamberRoom,
       phone: phone || existingDoctor.phone,
       photoUrl: photoUrl || existingDoctor.photoUrl,
@@ -126,7 +135,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
         doctorId: string;
         hospitalId?: string;
         roomNumber: string;
-        consultationFee: number;
+        consultationFee: number | null;
         dayOfWeek: number;
         startTime: string;
         endTime: string;
@@ -143,8 +152,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
             doctorId: params.id,
             hospitalId: doctor.hospitalId || existingDoctor.hospitalId || undefined,
             roomNumber: chamberRoom || existingDoctor.chamberRoom || 'Room 101',
-            consultationFee:
-              consultationFee !== undefined ? Number(consultationFee) : existingDoctor.consultationFee,
+            consultationFee: parsedFee ?? null,
             dayOfWeek: Number(d),
             startTime: start,
             endTime: end,
@@ -165,8 +173,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
           doctorId: params.id,
           hospitalId: doctor.hospitalId || existingDoctor.hospitalId || undefined,
           roomNumber: chamberRoom || existingDoctor.chamberRoom || 'Room 101',
-          consultationFee:
-            consultationFee !== undefined ? Number(consultationFee) : existingDoctor.consultationFee,
+          consultationFee: parsedFee ?? null,
           dayOfWeek: Number(day),
           startTime: '17:00',
           endTime: '20:00',

@@ -385,7 +385,7 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
         division: '',
         district: '',
         isTelemedicine: false,
-        fee: doc.consultationFee || 800,
+        fee: doc.consultationFee ?? null,
         schedules: []
       }];
     }
@@ -397,7 +397,7 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
       division: string;
       district: string;
       isTelemedicine: boolean;
-      fee: number;
+      fee: number | null;
       schedules: any[];
     }> = {};
 
@@ -411,7 +411,7 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
           division: s.division || '',
           district: s.district || '',
           isTelemedicine: Boolean(s.isTelemedicine),
-          fee: s.consultationFee || doc.consultationFee || 800,
+          fee: s.consultationFee ?? doc.consultationFee ?? null,
           schedules: []
         };
       }
@@ -585,10 +585,12 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
                         )}
                       </div>
                       
-                      <div className="text-right shrink-0">
-                        <span className="text-[10px] text-slate-400 font-bold block">ভিজিট ফি:</span>
-                        <span className="text-sm font-black text-amber-600">৳ {toBanglaDigits(ch.fee)} টাকা</span>
-                      </div>
+                      {ch.fee !== null && ch.fee !== undefined && ch.fee > 0 && (
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] text-slate-400 font-bold block">ভিজিট ফি:</span>
+                          <span className="text-sm font-black text-amber-600">৳ {toBanglaDigits(ch.fee)} টাকা</span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Schedule Days & 7-Day Bangla Pills */}

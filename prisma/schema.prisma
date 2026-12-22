@@ -192,7 +192,7 @@ model Doctor {
   bio             String?
   treatedDiseases String?
   languages       String           @default("Bangla, English")
-  consultationFee Int
+  consultationFee Int?
   chamberRoom     String
   chamberAddress  String?          // Custom location for independent doctors
   phone           String?

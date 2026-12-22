@@ -62,7 +62,7 @@ interface DoctorCardData {
   degrees: string;
   specialization: string;
   experienceYears: number;
-  consultationFee: number;
+  consultationFee?: number | null;
   chamberRoom: string;
   phone: string;
   photoUrl: string;

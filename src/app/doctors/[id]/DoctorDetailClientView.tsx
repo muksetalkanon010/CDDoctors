@@ -708,7 +708,7 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
         address: doctor.chamberRoom || doctor.hospital?.address || 'চুয়াডাঙ্গা',
         phone: doctor.phone || doctor.hospital?.phone || '+88076162588',
         isTelemedicine: false,
-        fee: doctor.consultationFee || 800,
+        fee: doctor.consultationFee ?? null,
         schedules: []
       }];
     }
@@ -722,7 +722,7 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
           address: s.chamberAddress || doctor.chamberRoom || doctor.hospital?.address || 'চেম্বার কক্ষ',
           phone: s.serialPhone || doctor.phone || doctor.hospital?.phone || '+88076162588',
           isTelemedicine: Boolean(s.isTelemedicine),
-          fee: s.consultationFee || doctor.consultationFee || 800,
+          fee: s.consultationFee ?? doctor.consultationFee ?? null,
           schedules: []
         };
       }

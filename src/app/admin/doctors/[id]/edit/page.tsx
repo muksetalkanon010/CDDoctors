@@ -75,7 +75,7 @@ function EditDoctorForm({ params }: { params: { id: string } }) {
     specialization: '',
     bmdcNumber: '',
     experienceYears: 5,
-    consultationFee: 700,
+    consultationFee: '' as string | number,
     chamberRoom: 'Room 101',
     phone: '',
     bio: '',
@@ -162,7 +162,10 @@ function EditDoctorForm({ params }: { params: { id: string } }) {
           specialization: doc.specialization || '',
           bmdcNumber: doc.bmdcNumber || '',
           experienceYears: doc.experienceYears || 5,
-          consultationFee: doc.consultationFee || 700,
+          consultationFee:
+            doc.consultationFee !== null && doc.consultationFee !== undefined
+              ? String(doc.consultationFee)
+              : '',
           chamberRoom: doc.chamberRoom || 'Room 101',
           phone: doc.phone || '',
           bio: doc.bio || '',
@@ -680,15 +683,16 @@ function EditDoctorForm({ params }: { params: { id: string } }) {
             />
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-700">Consultation Fee (৳) *</label>
+              <label className="block text-xs font-bold text-slate-700">
+                Consultation Fee (৳) <span className="text-slate-400 font-medium">(Optional — leave blank to hide)</span>
+              </label>
               <input
                 type="number"
-                required
                 min={0}
                 name="consultationFee"
                 value={formData.consultationFee}
                 onChange={handleInputChange}
-                placeholder="e.g. 700"
+                placeholder="Leave blank if not applicable"
                 className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
               />
             </div>
