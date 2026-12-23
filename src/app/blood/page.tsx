@@ -380,9 +380,10 @@ export default function BloodDonorDirectoryPage() {
   };
 
   useEffect(() => {
+    let urlDist: string | null = null;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      const urlDist = params.get('district');
+      urlDist = params.get('district');
       if (urlDist) {
         setSelectedDistrict(urlDist);
       }
@@ -393,7 +394,7 @@ export default function BloodDonorDirectoryPage() {
       .then((data) => {
         if (data.user) {
           setCurrentUser(data.user);
-          if (data.user.district) {
+          if (!urlDist && data.user.district) {
             setSelectedDistrict(data.user.district);
           }
           if (typeof window !== 'undefined') {

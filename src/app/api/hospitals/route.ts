@@ -113,7 +113,7 @@ export async function GET(request: Request) {
 
     // Filter criteria for hospital list
     const where: any = {
-      status: 'ACTIVE',
+      status: { in: ['ACTIVE', 'APPROVED'] },
     };
 
     if (type) {

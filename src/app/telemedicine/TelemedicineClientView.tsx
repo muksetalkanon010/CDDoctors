@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { normText, getDistrictKeywords, getDivisionKeywords } from '@/lib/textNormalize';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -249,18 +250,31 @@ export default function TelemedicineClientView() {
     fetchDoctors();
   }, []);
 
-  // Pre-select user district if logged in
+  // Only pre-select user district if telemedicine doctors actually exist there
   useEffect(() => {
-    fetch('/api/auth/me')
+    fetch('/api/auth/me', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (data.user?.district) {
-          setSelectedDistrict(data.user.district);
-          setSelectedDivision(getDivisionByDistrict(data.user.district));
+        if (data.user?.district && doctors.length > 0) {
+          const keys = getDistrictKeywords(data.user.district);
+          const hasMatch = doctors.some((doc) => {
+            const hay = [
+              doc.hospital?.district?.nameBn,
+              doc.hospital?.district?.nameEn,
+              doc.hospital?.name,
+              doc.hospital?.address,
+              ...(doc.schedules || []).flatMap((s: any) => [s.district, s.chamberName, s.chamberAddress]),
+            ].map(normText).join(' ');
+            return keys.some((k) => k && hay.includes(k));
+          });
+          if (hasMatch) {
+            setSelectedDistrict(data.user.district);
+            setSelectedDivision(getDivisionByDistrict(data.user.district));
+          }
         }
       })
       .catch(() => {});
-  }, []);
+  }, [doctors]);
 
   // Extract unique hospitals from doctor schedules & hospital info
   const hospitalList = useMemo(() => {
@@ -350,37 +364,30 @@ export default function TelemedicineClientView() {
         );
       }
 
-      // Division & District Location Match
+      // Division & District Location Match (Unicode normalized)
       let matchesLocation = true;
       if (selectedDivision !== 'সব বিভাগ' && selectedDivision !== 'সকল বিভাগ') {
-        const divMatch = Boolean(
-          (doc.hospital?.district?.division && (
-            (typeof doc.hospital.district.division === 'object' && (
-              (doc.hospital.district.division.nameBn && doc.hospital.district.division.nameBn.includes(selectedDivision)) ||
-              (doc.hospital.district.division.nameEn && doc.hospital.district.division.nameEn.toLowerCase().includes(selectedDivision.toLowerCase()))
-            )) ||
-            (typeof doc.hospital.district.division === 'string' && doc.hospital.district.division.includes(selectedDivision))
-          )) ||
-          (doc.hospital?.address && (doc.hospital.address.includes(selectedDivision) || (selectedDivision === 'খুলনা' && doc.hospital.address.includes('চুয়াডাঙ্গা')))) ||
-          doc.schedules?.some((s: any) => s.division && s.division.includes(selectedDivision))
-        );
-        if (!divMatch) matchesLocation = false;
+        const divKeys = getDivisionKeywords(selectedDivision);
+        const hay = [
+          typeof doc.hospital?.district?.division === 'object' ? doc.hospital.district.division.nameBn : '',
+          typeof doc.hospital?.district?.division === 'object' ? doc.hospital.district.division.nameEn : '',
+          typeof doc.hospital?.district?.division === 'string' ? doc.hospital.district.division : '',
+          doc.hospital?.address,
+          ...(doc.schedules || []).flatMap((s: any) => [s.division, s.district]),
+        ].map(normText).join(' ');
+        if (!divKeys.some((k) => k && hay.includes(k))) matchesLocation = false;
       }
 
       if (matchesLocation && selectedDistrict !== 'সব শহর' && selectedDistrict !== 'সকল জেলা') {
-        const cleanDist = selectedDistrict.replace(' জেলা', '').trim();
-        const distMatch = Boolean(
-          (doc.hospital?.district?.nameBn && doc.hospital.district.nameBn.includes(cleanDist)) ||
-          (doc.hospital?.district?.nameEn && doc.hospital.district.nameEn.toLowerCase().includes(cleanDist.toLowerCase())) ||
-          (doc.hospital?.name && (doc.hospital.name.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && doc.hospital.name.toLowerCase().includes('chuadanga')))) ||
-          (doc.hospital?.address && (doc.hospital.address.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && doc.hospital.address.toLowerCase().includes('chuadanga')))) ||
-          doc.schedules?.some((s: any) => 
-            (s.district && (s.district.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && s.district.toLowerCase().includes('chuadanga')))) ||
-            (s.chamberName && (s.chamberName.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && s.chamberName.toLowerCase().includes('chuadanga')))) ||
-            (s.chamberAddress && (s.chamberAddress.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && s.chamberAddress.toLowerCase().includes('chuadanga'))))
-          )
-        );
-        if (!distMatch) matchesLocation = false;
+        const distKeys = getDistrictKeywords(selectedDistrict);
+        const hay = [
+          doc.hospital?.district?.nameBn,
+          doc.hospital?.district?.nameEn,
+          doc.hospital?.name,
+          doc.hospital?.address,
+          ...(doc.schedules || []).flatMap((s: any) => [s.district, s.chamberName, s.chamberAddress]),
+        ].map(normText).join(' ');
+        if (!distKeys.some((k) => k && hay.includes(k))) matchesLocation = false;
       }
 
       return matchesQuery && matchesSpecialty && matchesHospital && matchesLocation;

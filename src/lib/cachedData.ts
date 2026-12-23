@@ -1,10 +1,9 @@
 import { unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
 
-export const getCachedHomeData = unstable_cache(
+const fetchCachedHomeData = unstable_cache(
   async () => {
-    try {
-      const [hospitals, doctors, dCount, bCount, heroSlides] = await Promise.all([
+    const [hospitals, doctors, dCount, bCount, heroSlides] = await Promise.all([
         db.hospital.findMany({
           where: {
             status: { in: ['ACTIVE', 'APPROVED'] },
@@ -114,25 +113,29 @@ export const getCachedHomeData = unstable_cache(
         bloodDonorCount: bCount,
         heroSlides: heroSlides || [],
       };
-    } catch (err) {
-      console.error('Error fetching cached homepage data:', err);
-      return {
-        registeredHospitals: [],
-        registeredDoctors: [],
-        doctorCount: 0,
-        bloodDonorCount: 0,
-        heroSlides: [],
-      };
-    }
   },
-  ['home-page-data-v1'],
+  ['home-page-data-v2'],
   { revalidate: 60, tags: ['home', 'doctors', 'hospitals'] }
 );
 
-export const getCachedDoctorsList = unstable_cache(
+export async function getCachedHomeData() {
+  try {
+    return await fetchCachedHomeData();
+  } catch (err) {
+    console.error('Error fetching cached homepage data:', err);
+    return {
+      registeredHospitals: [],
+      registeredDoctors: [],
+      doctorCount: 0,
+      bloodDonorCount: 0,
+      heroSlides: [],
+    };
+  }
+}
+
+const fetchCachedDoctorsList = unstable_cache(
   async () => {
-    try {
-      const dbDoctors = await db.doctor.findMany({
+    const dbDoctors = await db.doctor.findMany({
         where: {
           status: 'ACTIVE',
         },
@@ -209,19 +212,23 @@ export const getCachedDoctorsList = unstable_cache(
           photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(d.id)}&v=${v}`,
         };
       });
-    } catch (err) {
-      console.error('Error fetching cached doctors:', err);
-      return [];
-    }
   },
-  ['doctors-directory-list-v1'],
+  ['doctors-directory-list-v2'],
   { revalidate: 60, tags: ['doctors'] }
 );
 
-export const getCachedHospitalsList = unstable_cache(
+export async function getCachedDoctorsList() {
+  try {
+    return await fetchCachedDoctorsList();
+  } catch (err) {
+    console.error('Error fetching cached doctors:', err);
+    return [];
+  }
+}
+
+const fetchCachedHospitalsList = unstable_cache(
   async () => {
-    try {
-      const dbHospitals = await db.hospital.findMany({
+    const dbHospitals = await db.hospital.findMany({
         where: {
           status: { in: ['ACTIVE', 'APPROVED'] },
         },
@@ -266,35 +273,44 @@ export const getCachedHospitalsList = unstable_cache(
           coverUrl: `/api/media/image?type=hospital-cover&id=${encodeURIComponent(h.id)}&v=${v}`,
         };
       });
-    } catch (err) {
-      console.error('Error fetching cached hospitals:', err);
-      return [];
-    }
   },
-  ['hospitals-directory-list-v1'],
+  ['hospitals-directory-list-v2'],
   { revalidate: 60, tags: ['hospitals'] }
 );
 
-export const getCachedDivisionsList = unstable_cache(
+export async function getCachedHospitalsList() {
+  try {
+    return await fetchCachedHospitalsList();
+  } catch (err) {
+    console.error('Error fetching cached hospitals:', err);
+    return [];
+  }
+}
+
+const fetchCachedDivisionsList = unstable_cache(
   async () => {
-    try {
-      const dbDivisions = await db.division.findMany({
-        include: {
-          districts: {
-            include: {
-              _count: { select: { hospitals: true } },
-            },
-            orderBy: { nameEn: 'asc' },
+    const dbDivisions = await db.division.findMany({
+      include: {
+        districts: {
+          include: {
+            _count: { select: { hospitals: true } },
           },
+          orderBy: { nameEn: 'asc' },
         },
-        orderBy: { nameEn: 'asc' },
-      });
-      return dbDivisions || [];
-    } catch (err) {
-      console.error('Error fetching cached divisions:', err);
-      return [];
-    }
+      },
+      orderBy: { nameEn: 'asc' },
+    });
+    return dbDivisions || [];
   },
-  ['districts-divisions-list-v1'],
+  ['districts-divisions-list-v2'],
   { revalidate: 300, tags: ['districts', 'hospitals'] }
 );
+
+export async function getCachedDivisionsList() {
+  try {
+    return await fetchCachedDivisionsList();
+  } catch (err) {
+    console.error('Error fetching cached divisions:', err);
+    return [];
+  }
+}

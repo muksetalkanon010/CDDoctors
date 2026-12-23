@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import DoctorCardItem from '@/components/DoctorCardItem';
 import CustomLocationSelector, { BD_DIVISIONS_MAP, getDivisionByDistrict } from '@/components/CustomLocationSelector';
+import { normText, getDistrictKeywords, getDivisionKeywords } from '@/lib/textNormalize';
 
 const DAYS_MAP = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -170,6 +171,7 @@ export default function DoctorsClientView({
   initialSpecialty = 'all',
   initialUserDistrict = null,
 }: DoctorsClientViewProps) {
+  const [doctorsList, setDoctorsList] = useState<any[]>(initialDoctors);
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedSpecialty, setSelectedSpecialty] = useState(initialSpecialty);
   const [selectedHospital, setSelectedHospital] = useState('সব হাসপাতাল');
@@ -181,25 +183,60 @@ export default function DoctorsClientView({
   );
   const [isFilterOpen, setIsFilterOpen] = useState(true);
 
-  // If user signs in on client side, automatically default to their district
   React.useEffect(() => {
-    if (!initialUserDistrict) {
-      fetch('/api/auth/me')
-        .then((res) => res.json())
+    if (initialDoctors && initialDoctors.length > 0) {
+      setDoctorsList(initialDoctors);
+    }
+  }, [initialDoctors]);
+
+  // Recover automatically if SSR hit a transient DB error and returned []
+  React.useEffect(() => {
+    if (initialDoctors.length === 0) {
+      fetch('/api/doctors?limit=100', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data.user?.district) {
-            setSelectedDistrict(data.user.district);
-            setSelectedDivision(getDivisionByDistrict(data.user.district));
+          if (data?.success && Array.isArray(data.doctors) && data.doctors.length > 0) {
+            setDoctorsList(data.doctors);
           }
         })
         .catch(() => {});
     }
-  }, [initialUserDistrict]);
+  }, [initialDoctors.length]);
+
+  // Only auto-select user's district if doctors actually exist in that district
+  React.useEffect(() => {
+    if (!initialUserDistrict) {
+      fetch('/api/auth/me', { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.user?.district && doctorsList.length > 0) {
+            const keys = getDistrictKeywords(data.user.district);
+            const hasMatch = doctorsList.some((doc) => {
+              const hay = [
+                doc.hospital?.district?.name,
+                doc.hospital?.district?.nameBn,
+                doc.hospital?.district?.nameEn,
+                doc.hospital?.name,
+                doc.hospital?.address,
+                doc.chamberRoom,
+                ...(doc.schedules || []).flatMap((s: any) => [s.district, s.chamberName, s.chamberAddress]),
+              ].map(normText).join(' ');
+              return keys.some((k) => k && hay.includes(k));
+            });
+            if (hasMatch) {
+              setSelectedDistrict(data.user.district);
+              setSelectedDivision(getDivisionByDistrict(data.user.district));
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialUserDistrict, doctorsList]);
 
   // Extract unique hospitals from doctor schedules & hospital info
   const hospitalList = useMemo(() => {
     const set = new Set<string>();
-    initialDoctors.forEach((doc) => {
+    doctorsList.forEach((doc) => {
       if (doc.hospital?.name) set.add(doc.hospital.name);
       if (doc.schedules) {
         doc.schedules.forEach((s: any) => {
@@ -208,7 +245,7 @@ export default function DoctorsClientView({
       }
     });
     return Array.from(set).sort();
-  }, [initialDoctors]);
+  }, [doctorsList]);
 
   // District options filtered by selected division
   const availableDistricts = useMemo(() => {
@@ -284,38 +321,34 @@ export default function DoctorsClientView({
       // Division & District Location Match
       let matchesLocation = true;
       if (selectedDivision !== 'সব বিভাগ' && selectedDivision !== 'সকল বিভাগ') {
-        const divMatch = 
-          (doc.hospital?.district?.division?.nameBn && doc.hospital.district.division.nameBn.includes(selectedDivision)) ||
-          (doc.hospital?.district?.division?.nameEn && doc.hospital.district.division.nameEn.toLowerCase().includes(selectedDivision.toLowerCase())) ||
-          (typeof doc.hospital?.district?.division === 'string' && doc.hospital.district.division.includes(selectedDivision)) ||
-          doc.schedules?.some((s: any) => s.division && s.division.includes(selectedDivision)) ||
-          (selectedDivision === 'খুলনা' && (
-            (doc.hospital?.address && (doc.hospital.address.toLowerCase().includes('chuadanga') || doc.hospital.address.includes('চুয়াডাঙ্গা'))) ||
-            (doc.hospital?.name && (doc.hospital.name.toLowerCase().includes('chuadanga') || doc.hospital.name.includes('চুয়াডাঙ্গা'))) ||
-            doc.schedules?.some((s: any) => (s.district && (s.district.includes('চুয়াডাঙ্গা') || s.district.toLowerCase().includes('chuadanga'))))
-          ));
-        if (!divMatch) matchesLocation = false;
+        const divKeys = getDivisionKeywords(selectedDivision);
+        const hay = [
+          doc.hospital?.district?.division?.nameBn,
+          doc.hospital?.district?.division?.nameEn,
+          typeof doc.hospital?.district?.division === 'string' ? doc.hospital.district.division : '',
+          doc.hospital?.address,
+          doc.hospital?.name,
+          ...(doc.schedules || []).flatMap((s: any) => [s.division, s.district]),
+        ].map(normText).join(' ');
+        if (!divKeys.some((k) => k && hay.includes(k))) matchesLocation = false;
       }
       if (matchesLocation && selectedDistrict !== 'সব শহর' && selectedDistrict !== 'সকল জেলা') {
-        const cleanDist = selectedDistrict.replace(' জেলা', '').trim();
-        const distMatch = 
-          (doc.hospital?.district?.name && doc.hospital.district.name.includes(cleanDist)) ||
-          (doc.hospital?.district?.nameBn && doc.hospital.district.nameBn.includes(cleanDist)) ||
-          (doc.hospital?.district?.nameEn && doc.hospital.district.nameEn.toLowerCase().includes(cleanDist.toLowerCase())) ||
-          (doc.hospital?.name && (doc.hospital.name.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && doc.hospital.name.toLowerCase().includes('chuadanga')))) ||
-          (doc.hospital?.address && (doc.hospital.address.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && doc.hospital.address.toLowerCase().includes('chuadanga')))) ||
-          (doc.chamberRoom && doc.chamberRoom.includes(cleanDist)) ||
-          doc.schedules?.some((s: any) => 
-            (s.district && (s.district.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && s.district.toLowerCase().includes('chuadanga')))) ||
-            (s.chamberName && (s.chamberName.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && s.chamberName.toLowerCase().includes('chuadanga')))) ||
-            (s.chamberAddress && (s.chamberAddress.includes(cleanDist) || (cleanDist === 'চুয়াডাঙ্গা' && s.chamberAddress.toLowerCase().includes('chuadanga'))))
-          );
-        if (!distMatch) matchesLocation = false;
+        const distKeys = getDistrictKeywords(selectedDistrict);
+        const hay = [
+          doc.hospital?.district?.name,
+          doc.hospital?.district?.nameBn,
+          doc.hospital?.district?.nameEn,
+          doc.hospital?.name,
+          doc.hospital?.address,
+          doc.chamberRoom,
+          ...(doc.schedules || []).flatMap((s: any) => [s.district, s.chamberName, s.chamberAddress]),
+        ].map(normText).join(' ');
+        if (!distKeys.some((k) => k && hay.includes(k))) matchesLocation = false;
       }
 
       return matchesQuery && matchesSpecialty && matchesHospital && matchesLocation;
     });
-  }, [initialDoctors, searchQuery, selectedSpecialty, selectedHospital, selectedDivision, selectedDistrict]);
+  }, [doctorsList, searchQuery, selectedSpecialty, selectedHospital, selectedDivision, selectedDistrict]);
 
   const handleResetFilters = () => {
     setSearchQuery('');

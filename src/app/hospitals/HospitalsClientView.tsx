@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import LoginPromptModal from '@/components/LoginPromptModal';
 import CustomLocationSelector, { BD_DIVISIONS_MAP, getDivisionByDistrict } from '@/components/CustomLocationSelector';
+import { normText, getDistrictKeywords, getDivisionKeywords } from '@/lib/textNormalize';
 
 export interface HospitalItem {
   id: string;
@@ -103,6 +104,7 @@ export default function HospitalsClientView({
   initialUserDistrict = null,
 }: HospitalsClientViewProps) {
   const router = useRouter();
+  const [hospitalsList, setHospitalsList] = useState<HospitalItem[]>(initialHospitals);
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [typeFilter, setTypeFilter] = useState(initialType);
   const [selectedDivision, setSelectedDivision] = useState(
@@ -119,6 +121,47 @@ export default function HospitalsClientView({
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
+  // Sync SSR prop updates
+  useEffect(() => {
+    if (initialHospitals && initialHospitals.length > 0) {
+      setHospitalsList(initialHospitals);
+    }
+  }, [initialHospitals]);
+
+  // Recover automatically if SSR hit a transient DB timeout and returned []
+  useEffect(() => {
+    if (initialHospitals.length === 0) {
+      fetch('/api/hospitals?limit=100', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.success && Array.isArray(data.hospitals) && data.hospitals.length > 0) {
+            setHospitalsList(data.hospitals.map((h: any) => ({
+              ...h,
+              district: typeof h.district === 'string'
+                ? {
+                    nameEn: h.district,
+                    nameBn: h.districtBn || h.district,
+                    slug: h.district.toLowerCase(),
+                    division: { nameEn: h.division || '' },
+                  }
+                : h.district,
+              facilities: Array.isArray(h.facilities)
+                ? h.facilities.map((f: any, idx: number) =>
+                    typeof f === 'string' ? { id: `fac-${idx}`, facilityName: f, isAvailable: true } : f
+                  )
+                : [],
+              _count: h._count || {
+                doctors: h.totalDoctors || 0,
+                departments: h.totalDepartments || 0,
+                reviews: 0,
+              },
+            })));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialHospitals.length]);
+
   // Set default viewMode based on viewport: 'list' for mobile (<768px), 'grid' for desktop
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -128,21 +171,29 @@ export default function HospitalsClientView({
   }, []);
 
   useEffect(() => {
-    fetch('/api/auth/me')
+    fetch('/api/auth/me', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data.user) {
           setIsLoggedIn(true);
-          if (!initialUserDistrict && data.user.district) {
-            setSelectedDistrict(data.user.district);
-            setSelectedDivision(getDivisionByDistrict(data.user.district));
+          // Only auto-select user's district if hospitals actually exist in that district
+          if (!initialUserDistrict && data.user.district && hospitalsList.length > 0) {
+            const keys = getDistrictKeywords(data.user.district);
+            const hasMatch = hospitalsList.some((h) => {
+              const hay = `${normText(h.district?.nameBn)} ${normText(h.district?.nameEn)} ${normText(h.address)} ${normText(h.name)}`;
+              return keys.some((k) => k && hay.includes(k));
+            });
+            if (hasMatch) {
+              setSelectedDistrict(data.user.district);
+              setSelectedDivision(getDivisionByDistrict(data.user.district));
+            }
           }
         } else {
           setIsLoggedIn(false);
         }
       })
       .catch(() => setIsLoggedIn(false));
-  }, [initialUserDistrict]);
+  }, [initialUserDistrict, hospitalsList]);
 
   // Manual router refresh call
   const handleRefresh = () => {
@@ -175,14 +226,14 @@ export default function HospitalsClientView({
 
   // Calculate filtered and sorted hospitals
   const filteredHospitals = useMemo(() => {
-    return initialHospitals
+    return hospitalsList
       .filter((hospital) => {
         // Query search
         if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim();
-          const name = hospital.name?.toLowerCase() || '';
-          const address = hospital.address?.toLowerCase() || '';
-          const desc = hospital.description?.toLowerCase() || '';
+          const q = normText(searchQuery);
+          const name = normText(hospital.name);
+          const address = normText(hospital.address);
+          const desc = normText(hospital.description);
           const matchName = name.includes(q);
           const matchAddress = address.includes(q);
           const matchDesc = desc.includes(q);
@@ -194,41 +245,26 @@ export default function HospitalsClientView({
           if (hospital.hospitalType !== typeFilter) return false;
         }
 
-        // Division match
+        // Division match (Unicode normalized for Bengali য়/ড়/ঢ় variations)
         if (selectedDivision !== 'সকল বিভাগ' && selectedDivision !== 'সব বিভাগ') {
-          const divEn = (hospital.district?.division?.nameEn || '').toLowerCase();
-          const divBn = (hospital.district?.division as any)?.nameBn || '';
-          const addr = (hospital.address || '').toLowerCase();
-          const DIVISION_KEYWORDS: Record<string, string[]> = {
-            'খুলনা': ['khulna', 'খুলনা', 'chuadanga', 'চুয়াডাঙ্গা', 'kushtia', 'কুষ্টিয়া'],
-            'ঢাকা': ['dhaka', 'ঢাকা', 'dacca'],
-            'চট্টগ্রাম': ['chattogram', 'chittagong', 'ctg', 'চট্টগ্রাম'],
-            'রাজশাহী': ['rajshahi', 'রাজশাহী'],
-            'বরিশাল': ['barishal', 'barisal', 'বরিশাল'],
-            'সিলেট': ['sylhet', 'সিলেট'],
-            'রংপুর': ['rangpur', 'রংপুর'],
-            'ময়মনসিংহ': ['mymensingh', 'ময়মনসিংহ'],
-          };
-          const keys = DIVISION_KEYWORDS[selectedDivision] || [selectedDivision.toLowerCase()];
+          const keys = getDivisionKeywords(selectedDivision);
+          const divEn = normText(hospital.district?.division?.nameEn);
+          const divBn = normText((hospital.district?.division as any)?.nameBn);
+          const addr = normText(hospital.address);
           const matchDiv = keys.some((k) => divEn.includes(k) || divBn.includes(k) || addr.includes(k));
           if (!matchDiv) return false;
         }
 
-        // District match
+        // District match (Unicode normalized + 64-district alias aware)
         if (selectedDistrict !== 'সকল জেলা' && selectedDistrict !== 'সব জেলা' && selectedDistrict !== 'সব শহর') {
-          const cleanDist = selectedDistrict.replace(' জেলা', '').trim();
-          const distEn = (hospital.district?.nameEn || '').toLowerCase();
-          const distBn = hospital.district?.nameBn || '';
-          const addr = (hospital.address || '').toLowerCase();
-          const name = (hospital.name || '').toLowerCase();
-          
-          const matchDist = 
-            distBn.includes(cleanDist) ||
-            addr.includes(cleanDist.toLowerCase()) ||
-            name.includes(cleanDist.toLowerCase()) ||
-            distEn.includes(cleanDist.toLowerCase()) ||
-            (cleanDist === 'চুয়াডাঙ্গা' && (distEn.includes('chuadanga') || addr.includes('chuadanga') || name.includes('chuadanga')));
+          const keys = getDistrictKeywords(selectedDistrict);
+          const distEn = normText(hospital.district?.nameEn);
+          const distBn = normText(hospital.district?.nameBn);
+          const addr = normText(hospital.address);
+          const name = normText(hospital.name);
+          const hay = `${distBn} ${distEn} ${addr} ${name}`;
 
+          const matchDist = keys.some((k) => k && hay.includes(k));
           if (!matchDist) return false;
         }
 
@@ -275,7 +311,7 @@ export default function HospitalsClientView({
         }
         return 0;
       });
-  }, [initialHospitals, searchQuery, typeFilter, selectedDivision, selectedDistrict, areaFilter, selectedFacilities, sortBy]);
+  }, [hospitalsList, searchQuery, typeFilter, selectedDivision, selectedDistrict, areaFilter, selectedFacilities, sortBy]);
 
   // Aggregate stats
   const totalDoctorsCount = useMemo(() => {

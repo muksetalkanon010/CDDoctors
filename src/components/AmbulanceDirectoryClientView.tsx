@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { normText, getDistrictKeywords } from '@/lib/textNormalize';
 import Link from 'next/link';
 import { 
   PhoneCall, 
@@ -83,11 +84,12 @@ export default function AmbulanceDirectoryClientView({
   // Filter logic
   const filteredAmbulances = useMemo(() => {
     return ambulances.filter((amb) => {
-      const matchDistrict = 
-        !selectedDistrict || 
-        selectedDistrict === 'সকল জেলা' || 
-        amb.district.includes(selectedDistrict) || 
-        selectedDistrict.includes(amb.district);
+      const matchDistrict =
+        !selectedDistrict ||
+        selectedDistrict === 'সকল জেলা' ||
+        getDistrictKeywords(selectedDistrict).some((k) =>
+          k && `${normText(amb.district)} ${normText(amb.upazila)} ${normText(amb.locationDetails)}`.includes(k)
+        );
 
       const matchType = selectedType === 'All' || amb.type === selectedType;
 
