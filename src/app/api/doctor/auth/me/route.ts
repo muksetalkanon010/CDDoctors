@@ -15,6 +15,46 @@ export async function GET() {
       );
     }
 
+    if (process.env.NODE_ENV !== 'production' && doctorId === 'dev-demo-doctor-hasan') {
+      return NextResponse.json({
+        success: true,
+        doctor: {
+          id: 'dev-demo-doctor-hasan',
+          name: 'ডা. মাহমুদুল হাসান (Demo)',
+          slug: 'dr-mahmudul-hasan-demo',
+          email: 'dr.hasan@cddoctors.com',
+          phone: '01711000001',
+          status: 'ACTIVE',
+          nameEn: 'Dr. Mahmudul Hasan (Demo)',
+          degrees: 'MBBS, FCPS (Medicine)',
+          degreesBn: 'এমবিবিএস, এফসিপিএস (মেডিসিন)',
+          specialization: 'মেডিসিন বিশেষজ্ঞ',
+          specializationEn: 'Medicine Specialist',
+          designationBn: 'কনসালট্যান্ট',
+          designationEn: 'Consultant',
+          bmdcNumber: 'A-12345',
+          experienceYears: 8,
+          consultationFee: 700,
+          chamberRoom: 'Room 101',
+          chamberAddress: 'চুয়াডাঙ্গা',
+          treatedDiseases: '',
+          photoUrl: '/images/doctor-placeholder.png',
+          posterUrl: null,
+          walletBalance: 0,
+          activePackageName: 'FREE',
+          remainingPosts: 5,
+          remainingBoostDays: 0,
+          hospital: null,
+          department: null,
+          schedules: [],
+          walletTransactions: [],
+          campaigns: [],
+          withdrawalRequests: [],
+          appointments: [],
+        },
+      });
+    }
+
     const doctor = await db.doctor.findUnique({
       where: { id: doctorId },
       include: {

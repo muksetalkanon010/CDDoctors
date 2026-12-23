@@ -184,7 +184,7 @@ export default function HeroHospitalSlider({ hospitals = [], customSlides = [] }
       headlineCyan: "যোগাযোগ",
       description: "জরুরি স্বাস্থ্যসেবা ও গুরুত্বপূর্ণ যোগাযোগের তথ্য দ্রুত খুঁজে নিন।",
       ctaText: "জরুরি তথ্য দেখুন",
-      ctaHref: "/emergency",
+      ctaHref: "/ambulance",
       bgImage: "/images/emergency-hero-banner.jpg",
       objectPosition: "center center",
       mobileObjectPosition: "center center",

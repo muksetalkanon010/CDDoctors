@@ -86,6 +86,7 @@ export async function POST(request: Request) {
         })),
       });
 
+      revalidatePath('/ambulance');
       revalidatePath('/emergency');
       const rows = await db.ambulance.findMany({ orderBy: { createdAt: 'desc' } });
       return NextResponse.json({

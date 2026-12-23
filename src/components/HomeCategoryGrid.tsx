@@ -51,7 +51,7 @@ const CATEGORIES: CategoryItem[] = [
   { 
     id: 'emergency', 
     name: 'অ্যাম্বুলেন্স', 
-    href: '/emergency', 
+    href: '/ambulance', 
     icon: AmbulanceIllustratedIcon,
   },
   { 

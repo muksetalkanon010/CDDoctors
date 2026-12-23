@@ -32,6 +32,7 @@ interface AdminAmbulance {
   regNumber: string;
   vehicleModel: string;
   isAvailable: boolean;
+  status?: 'PENDING' | 'APPROVED' | 'REJECTED';
   facilities: string[];
   approxFare: string;
   createdAt: string;
@@ -57,6 +58,7 @@ export default function AdminAmbulancesPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Add / Edit Modal
@@ -184,6 +186,38 @@ export default function AdminAmbulancesPage() {
     }
   };
 
+  const handleUpdateStatus = async (item: AdminAmbulance, nextStatus: 'APPROVED' | 'REJECTED') => {
+    try {
+      const res = await fetch(`/api/admin/ambulances/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: nextStatus,
+          isAvailable: nextStatus === 'APPROVED',
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAmbulances((prev) =>
+          prev.map((a) =>
+            a.id === item.id
+              ? { ...a, status: nextStatus, isAvailable: nextStatus === 'APPROVED' }
+              : a
+          )
+        );
+        setFeedback({
+          type: 'success',
+          text:
+            nextStatus === 'APPROVED'
+              ? `"${item.name}" approved and published to the live website.`
+              : `"${item.name}" rejected.`,
+        });
+      }
+    } catch {
+      setFeedback({ type: 'error', text: 'Failed to update approval status.' });
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this ambulance?')) return;
     const prev = ambulances;
@@ -221,7 +255,11 @@ export default function AdminAmbulancesPage() {
     }
   };
 
+  const pendingCount = ambulances.filter((a) => a.status === 'PENDING').length;
+
   const filtered = ambulances.filter((a) => {
+    const itemStatus = a.status || 'APPROVED';
+    const matchStatus = statusFilter === 'ALL' || itemStatus === statusFilter;
     const matchType = typeFilter === 'ALL' || a.type === typeFilter;
     const q = searchQuery.trim().toLowerCase();
     const matchSearch =
@@ -231,7 +269,7 @@ export default function AdminAmbulancesPage() {
       a.driverPhone.includes(q) ||
       a.district.toLowerCase().includes(q) ||
       a.locationDetails.toLowerCase().includes(q);
-    return matchType && matchSearch;
+    return matchStatus && matchType && matchSearch;
   });
 
   return (
@@ -288,7 +326,36 @@ export default function AdminAmbulancesPage() {
       )}
 
       {/* SEARCH & FILTER */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+        <div className="flex flex-wrap gap-1.5 border-b border-slate-100 pb-3">
+          {(
+            [
+              { key: 'ALL', label: `All (${ambulances.length})` },
+              { key: 'PENDING', label: `Pending (${pendingCount})` },
+              { key: 'APPROVED', label: 'Approved' },
+              { key: 'REJECTED', label: 'Rejected' },
+            ] as const
+          ).map((st) => (
+            <button
+              key={st.key}
+              type="button"
+              onClick={() => setStatusFilter(st.key)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                statusFilter === st.key
+                  ? st.key === 'PENDING'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-sky-600 text-white'
+                  : st.key === 'PENDING' && pendingCount > 0
+                  ? 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {st.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
           {['ALL', 'ICU', 'AC', 'FREEZER', 'NON_AC'].map((t) => (
             <button
@@ -315,6 +382,7 @@ export default function AdminAmbulancesPage() {
             placeholder="Search name, driver, phone, district..."
             className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500"
           />
+        </div>
         </div>
       </div>
 
@@ -386,21 +454,51 @@ export default function AdminAmbulancesPage() {
                       )}
                     </td>
                     <td className="px-5 py-3.5">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleAvailable(item)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
-                          item.isAvailable
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                            : 'bg-slate-100 border-slate-200 text-slate-500'
-                        }`}
-                      >
-                        <Power className="w-3 h-3" />
-                        <span>{item.isAvailable ? 'Active' : 'Hidden'}</span>
-                      </button>
+                      <div className="flex flex-col items-start gap-1">
+                        {item.status === 'PENDING' ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
+                            Pending Review
+                          </span>
+                        ) : item.status === 'REJECTED' ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-200">
+                            Rejected
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAvailable(item)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border cursor-pointer ${
+                              item.isAvailable
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : 'bg-slate-100 border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            <Power className="w-3 h-3" />
+                            <span>{item.isAvailable ? 'Approved • Active' : 'Approved • Hidden'}</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        {item.status === 'PENDING' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateStatus(item, 'APPROVED')}
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateStatus(item, 'REJECTED')}
+                              className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEditModal(item)}

@@ -1,6 +1,5 @@
 import { unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
-import { FALLBACK_DOCTORS, FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 
 export const getCachedHomeData = unstable_cache(
   async () => {
@@ -118,9 +117,9 @@ export const getCachedHomeData = unstable_cache(
     } catch (err) {
       console.error('Error fetching cached homepage data:', err);
       return {
-        registeredHospitals: FALLBACK_HOSPITALS,
-        registeredDoctors: FALLBACK_DOCTORS,
-        doctorCount: FALLBACK_DOCTORS.length,
+        registeredHospitals: [],
+        registeredDoctors: [],
+        doctorCount: 0,
         bloodDonorCount: 0,
         heroSlides: [],
       };
@@ -212,7 +211,7 @@ export const getCachedDoctorsList = unstable_cache(
       });
     } catch (err) {
       console.error('Error fetching cached doctors:', err);
-      return FALLBACK_DOCTORS;
+      return [];
     }
   },
   ['doctors-directory-list-v1'],
@@ -269,7 +268,7 @@ export const getCachedHospitalsList = unstable_cache(
       });
     } catch (err) {
       console.error('Error fetching cached hospitals:', err);
-      return FALLBACK_HOSPITALS;
+      return [];
     }
   },
   ['hospitals-directory-list-v1'],

@@ -46,6 +46,9 @@ export async function PATCH(
     if (body.regNumber !== undefined) updateData.regNumber = String(body.regNumber).trim();
     if (body.vehicleModel !== undefined) updateData.vehicleModel = String(body.vehicleModel).trim();
     if (body.isAvailable !== undefined) updateData.isAvailable = Boolean(body.isAvailable);
+    if (body.status !== undefined && ['PENDING', 'APPROVED', 'REJECTED'].includes(body.status)) {
+      updateData.status = body.status;
+    }
     if (body.approxFare !== undefined) updateData.approxFare = String(body.approxFare).trim();
     if (body.facilities !== undefined) {
       const arr = Array.isArray(body.facilities)
@@ -61,6 +64,7 @@ export async function PATCH(
       data: updateData,
     });
 
+    revalidatePath('/ambulance');
     revalidatePath('/emergency');
 
     let parsedFacilities: string[] = [];
@@ -92,6 +96,7 @@ export async function DELETE(
       where: { id: params.id },
     });
 
+    revalidatePath('/ambulance');
     revalidatePath('/emergency');
 
     return NextResponse.json({ success: true, message: 'Ambulance deleted successfully.' });

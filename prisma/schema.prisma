@@ -713,12 +713,14 @@ model Ambulance {
   regNumber       String   @default("")
   vehicleModel    String   @default("")
   isAvailable     Boolean  @default(true)
+  status          String   @default("APPROVED") // PENDING | APPROVED | REJECTED
   facilities      String   @default("[]") // JSON array of strings
   approxFare      String   @default("আলোচনা সাপেক্ষে")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@index([district, isAvailable])
+  @@index([status, district, isAvailable])
   @@index([type])
 }
 

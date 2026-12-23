@@ -113,41 +113,54 @@ export default function AmbulanceDirectoryClientView({
     setSearchQuery('');
   };
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const [regError, setRegError] = useState<string | null>(null);
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regForm.name || !regForm.driverPhone) {
-      alert('অনুগ্রহ করে নাম ও মোবাইল নম্বর প্রদান করুন।');
+    setRegError(null);
+    if (!regForm.name.trim() || !regForm.driverPhone.trim()) {
+      setRegError('অনুগ্রহ করে অ্যাম্বুলেন্সের নাম ও মোবাইল নম্বর প্রদান করুন।');
       return;
     }
 
     setRegLoading(true);
-    setTimeout(() => {
-      const newAmb: AmbulanceItem = {
-        id: `amb-${Date.now()}`,
-        name: regForm.name,
-        type: regForm.type,
-        typeNameBn: 
-          regForm.type === 'ICU' ? 'আইসিইউ' :
-          regForm.type === 'AC' ? 'এসি' :
-          regForm.type === 'FREEZER' ? 'ফ্রিজার' : 'সাধারণ',
-        district: regForm.district,
-        upazila: regForm.upazila,
-        locationDetails: regForm.locationDetails || regForm.upazila,
-        driverName: regForm.driverName || 'চালক',
-        driverPhone: regForm.driverPhone,
-        regNumber: regForm.regNumber || 'রেজিস্ট্রেশন প্রক্রিয়াধীন',
-        vehicleModel: regForm.vehicleModel || 'Ambulance',
-        isAvailable: true,
-        facilities: ['অক্সিজেন', 'স্ট্রেচার'],
-        approxFare: 'আলোচনা সাপেক্ষে',
-        rating: 5.0,
-        totalTrips: 1,
-      };
+    try {
+      const res = await fetch('/api/ambulances', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: regForm.name,
+          type: regForm.type,
+          district: regForm.district,
+          upazila: regForm.upazila,
+          locationDetails: regForm.locationDetails || regForm.upazila,
+          driverName: regForm.driverName || 'চালক',
+          driverPhone: regForm.driverPhone,
+          regNumber: regForm.regNumber || '',
+          vehicleModel: regForm.vehicleModel || 'Ambulance',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setRegError(data.error || 'রিকোয়েস্ট পাঠাতে সমস্যা হয়েছে।');
+        return;
+      }
 
-      setAmbulances((prev) => [newAmb, ...prev]);
-      setRegLoading(false);
       setRegSuccess(true);
-    }, 400);
+      setRegForm((prev) => ({
+        ...prev,
+        name: '',
+        driverName: '',
+        driverPhone: '',
+        regNumber: '',
+        vehicleModel: '',
+        locationDetails: '',
+      }));
+    } catch {
+      setRegError('নেটওয়ার্ক সমস্যা। অনুগ্রহ করে আবার চেষ্টা করুন।');
+    } finally {
+      setRegLoading(false);
+    }
   };
 
   return (
@@ -377,16 +390,31 @@ export default function AmbulanceDirectoryClientView({
             {regSuccess ? (
               <div className="py-6 text-center space-y-3">
                 <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
-                <p className="text-sm font-bold text-slate-800">অ্যাম্বুলেন্স সফলভাবে যুক্ত হয়েছে!</p>
+                <div className="space-y-1">
+                  <p className="text-sm font-black text-slate-900">
+                    অ্যাম্বুলেন্স যুক্ত করার রিকোয়েস্ট সফলভাবে পাঠানো হয়েছে!
+                  </p>
+                  <p className="text-xs text-slate-500 font-medium">
+                    অ্যাডমিন যাচাই করে অ্যাপ্রুভ করার পর এটি ওয়েবসাইটে প্রদর্শিত হবে।
+                  </p>
+                </div>
                 <button
-                  onClick={() => setIsRegisterModalOpen(false)}
-                  className="px-6 py-2 rounded-xl bg-rose-600 text-white font-bold text-xs"
+                  onClick={() => {
+                    setRegSuccess(false);
+                    setIsRegisterModalOpen(false);
+                  }}
+                  className="px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer"
                 >
                   সম্পন্ন
                 </button>
               </div>
             ) : (
               <form onSubmit={handleRegisterSubmit} className="space-y-3 text-xs">
+                {regError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                    {regError}
+                  </div>
+                )}
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">অ্যাম্বুলেন্সের নাম *</label>
                   <input

@@ -158,7 +158,7 @@ export default function Navbar() {
     { name: 'মেডিসিন রুটিন', href: '/patient/med-schedule', icon: Pill },
     { name: 'হেলথ হিস্ট্রি', href: '/patient/vault', icon: ShieldCheck },
     { name: 'রক্তদান', href: '/blood', icon: Droplet },
-    { name: 'অ্যাম্বুলেন্স', href: '/emergency', icon: Siren },
+    { name: 'অ্যাম্বুলেন্স', href: '/ambulance', icon: Siren },
     { name: 'স্বাস্থ্যবার্তা', href: '/health-tips', icon: Sparkles },
   ];
 
@@ -171,7 +171,7 @@ export default function Navbar() {
     { name: 'মেডিসিন রুটিন', href: '/patient/med-schedule', icon: Pill },
     { name: 'হেলথ হিস্ট্রি', href: '/patient/vault', icon: ShieldCheck },
     { name: 'রক্তদান', href: '/blood', icon: Droplet },
-    { name: 'জরুরি সেবা', href: '/emergency', icon: Siren },
+    { name: 'জরুরি সেবা', href: '/ambulance', icon: Siren },
     { name: 'স্বাস্থ্যবার্তা', href: '/health-tips', icon: Sparkles },
   ];
 
@@ -188,7 +188,7 @@ export default function Navbar() {
     if (path === '/patient/scanner') return 'প্রেসক্রিপশন স্ক্যানার';
     if (path === '/blood') return 'রক্তদান নেটওয়ার্ক';
     if (path === '/blood/register') return 'রক্তদাতা নিবন্ধন';
-    if (path === '/emergency') return 'জরুরি হেল্পলাইন';
+    if (path === '/emergency' || path === '/ambulance') return 'জরুরি অ্যাম্বুলেন্স';
     if (path === '/health-tips') return 'স্বাস্থ্যবার্তা ও পরামর্শ';
     if (path.startsWith('/book/')) return 'ডাক্তার চেম্বার ও সিরিয়াল';
     if (path === '/notifications' || path.startsWith('/notifications/')) return 'নোটিফিকেশন';
