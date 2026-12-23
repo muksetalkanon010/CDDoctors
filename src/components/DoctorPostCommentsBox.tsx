@@ -68,64 +68,9 @@ export default function DoctorPostCommentsBox({
         if (!res.ok) return;
         const data = await res.json();
         if (data.success && isMounted) {
-          // If database has comments, use them, otherwise provide sample comments matching screenshot
-          if (data.comments && data.comments.length > 0) {
-            setComments(data.comments);
-            if (onCommentsCountChange) onCommentsCountChange(data.count || data.comments.length);
-          } else {
-            // High-fidelity sample initial comments matching user's exact reference screenshot
-            const sampleComments: CommentItem[] = [
-              {
-                id: 'sample-1',
-                postId,
-                userName: 'Oarack Babama',
-                userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-                content: 'ডাক্তার সাহেবের পরামর্শগুলো সবসময় খুব উপকারী হয়। বিশেষ করে রক্তচাপ নিয়ন্ত্রণ ও নিয়মিত খাদ্যতালিকা সম্পর্কিত নির্দেশনাগুলো দারুণ কার্যকর।',
-                likesCount: 111,
-                dislikesCount: 5,
-                createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-                _count: { replies: 52 },
-                replies: [
-                  {
-                    id: 'sample-1-reply-1',
-                    postId,
-                    userName: 'Dr. Md. Rafiqul Islam',
-                    userAvatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
-                    content: 'অনেক ধন্যবাদ। নিয়মিত পরিমিত ব্যায়াম ও লবণ কম খাওয়ার অভ্যাস গড়ে তুলুন। সুস্থ থাকুন।',
-                    likesCount: 24,
-                    dislikesCount: 0,
-                    createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-                  },
-                ],
-              },
-              {
-                id: 'sample-2',
-                postId,
-                userName: 'Mary D. Sue',
-                userAvatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-                content: 'খুবই সুন্দর ও সহজ ভাষায় বুঝিয়ে বলেছেন। অনেক কৃতজ্ঞতা আপনাকে স্যার! 👏❤️',
-                likesCount: 50,
-                dislikesCount: 2,
-                createdAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-                _count: { replies: 14 },
-                replies: [],
-              },
-              {
-                id: 'sample-3',
-                postId,
-                userName: 'Mai Sakurajima',
-                userAvatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80',
-                content: 'চেম্বারে আসার আগে সিরিয়াল কীভাবে কনফার্ম করব অনুগ্রহ করে জানালে উপকৃত হব।',
-                likesCount: 15,
-                dislikesCount: 1,
-                createdAt: new Date(Date.now() - 86400000).toISOString(),
-                _count: { replies: 3 },
-                replies: [],
-              },
-            ];
-            setComments(sampleComments);
-            if (onCommentsCountChange) onCommentsCountChange(sampleComments.length);
-          }
+          const list = Array.isArray(data.comments) ? data.comments : [];
+          setComments(list);
+          if (onCommentsCountChange) onCommentsCountChange(data.count || list.length);
         }
       } catch (err) {
         console.error('Error loading comments:', err);

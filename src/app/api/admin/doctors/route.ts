@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
@@ -211,6 +211,9 @@ export async function POST(request: Request) {
       createdDoctors.push(doctor);
     }
 
+    revalidateTag('home');
+    revalidateTag('doctors');
+    revalidateTag('hospitals');
     revalidatePath('/');
     revalidatePath('/doctors');
     revalidatePath('/telemedicine');

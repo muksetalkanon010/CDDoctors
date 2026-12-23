@@ -3,7 +3,6 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { findDistrictBySlug, getAllDistrictSlugs } from '@/lib/districtUtils';
-import { FALLBACK_DOCTORS, FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 import DistrictDetailClientView from './DistrictDetailClientView';
 
 export const dynamic = 'force-dynamic';
@@ -99,23 +98,65 @@ export default async function DistrictDetailPage({ params }: PageProps) {
           { schedules: { some: { district: { contains: district.nameEn } } } },
         ],
       },
-      include: {
-        hospital: { include: { district: true } },
-        department: true,
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        degrees: true,
+        specialization: true,
+        bmdcNumber: true,
+        experienceYears: true,
+        consultationFee: true,
+        chamberRoom: true,
+        chamberAddress: true,
+        phone: true,
+        createdAt: true,
+        isTelemedicineAvailable: true,
+        telemedicineFee: true,
+        status: true,
+        hospitalId: true,
+        departmentId: true,
+        hospital: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            address: true,
+            phone: true,
+            district: { select: { id: true, nameBn: true, nameEn: true, slug: true } },
+          },
+        },
+        department: { select: { id: true, nameBn: true, nameEn: true } },
         schedules: {
           where: { approvalStatus: 'APPROVED' },
           orderBy: { dayOfWeek: 'asc' },
+          select: {
+            id: true,
+            dayOfWeek: true,
+            startTime: true,
+            endTime: true,
+            chamberName: true,
+            chamberAddress: true,
+            roomNumber: true,
+            district: true,
+            consultationFee: true,
+            isTelemedicine: true,
+          },
         },
       },
       orderBy: { experienceYears: 'desc' },
     }).catch(() => []);
 
-    doctors = dbDoctors || [];
+    doctors = (dbDoctors || []).map((d: any) => {
+      const v = d.createdAt ? new Date(d.createdAt).getTime() : 1;
+      return {
+        ...d,
+        photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(d.id)}&v=${v}`,
+      };
+    });
   } catch (err) {
     console.error('Error fetching doctors for district:', err);
-    if (district.nameEn === 'Chuadanga' || district.nameBn === 'চুয়াডাঙ্গা') {
-      doctors = FALLBACK_DOCTORS;
-    }
+    doctors = [];
   }
 
   try {
@@ -138,12 +179,17 @@ export default async function DistrictDetailPage({ params }: PageProps) {
       orderBy: [{ isFeatured: 'desc' }, { name: 'asc' }],
     });
 
-    hospitals = dbHospitals || [];
+    hospitals = (dbHospitals || []).map((h: any) => {
+      const v = h.updatedAt ? new Date(h.updatedAt).getTime() : 1;
+      return {
+        ...h,
+        logoUrl: `/api/media/image?type=hospital-logo&id=${encodeURIComponent(h.id)}&v=${v}`,
+        coverUrl: `/api/media/image?type=hospital-cover&id=${encodeURIComponent(h.id)}&v=${v}`,
+      };
+    });
   } catch (err) {
     console.error('Error fetching hospitals for district:', err);
-    if (district.nameEn === 'Chuadanga' || district.nameBn === 'চুয়াডাঙ্গা') {
-      hospitals = FALLBACK_HOSPITALS;
-    }
+    hospitals = [];
   }
 
   // Schema.org Structured Data
@@ -223,7 +269,7 @@ export default async function DistrictDetailPage({ params }: PageProps) {
         district={district}
         initialDoctors={doctors}
         initialHospitals={hospitals}
-        telemedicineDoctors={FALLBACK_DOCTORS}
+        telemedicineDoctors={doctors.filter((d: any) => d.isTelemedicineAvailable)}
       />
     </>
   );

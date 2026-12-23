@@ -29,7 +29,6 @@ import OfficialVerifiedBadge from '@/components/OfficialVerifiedBadge';
 import DoctorCardItem from '@/components/DoctorCardItem';
 import AddDoctorModal from '@/components/hospital/AddDoctorModal';
 import { BD_DIVISIONS_MAP, ALL_BD_DISTRICTS, getDivisionByDistrict } from '@/components/CustomLocationSelector';
-import { FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 
 export interface SpecialtyCategory {
   id: string;
@@ -282,19 +281,14 @@ function HospitalDoctorsDirectoryContent() {
         } catch {}
       }
 
-      if (docData?.success && Array.isArray(docData.doctors) && docData.doctors.length > 0) {
+      if (docData?.success && Array.isArray(docData.doctors)) {
         setAllDoctors(docData.doctors);
         try {
           sessionStorage.setItem('cd_all_docs_100', JSON.stringify(docData.doctors));
         } catch {}
-      } else if (!allDoctors.length) {
-        setAllDoctors(FALLBACK_DOCTORS);
       }
     } catch (err) {
       console.error('Failed to load doctors directory:', err);
-      if (!allDoctors.length) {
-        setAllDoctors(FALLBACK_DOCTORS);
-      }
     } finally {
       setLoading(false);
     }

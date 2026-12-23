@@ -35,7 +35,7 @@ export async function PATCH(
     });
 
     try {
-      revalidateTag('home-data');
+      revalidateTag('home');
       revalidatePath('/');
     } catch {}
 
@@ -61,7 +61,7 @@ export async function DELETE(
     await (db as any).heroSlide.delete({ where: { id: params.id } });
 
     try {
-      revalidateTag('home-data');
+      revalidateTag('home');
       revalidatePath('/');
     } catch {}
 

@@ -74,16 +74,43 @@ export async function GET(
       );
     }
 
-    // Find all active doctors in this hospital
+    // Find all active doctors in this hospital (strict select — never expose passwordHash/email)
     const doctors = await db.doctor.findMany({
       where: {
         hospitalId: hospital.id,
         status: 'ACTIVE',
       },
-      include: {
-        department: true,
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        degrees: true,
+        specialization: true,
+        bmdcNumber: true,
+        experienceYears: true,
+        consultationFee: true,
+        chamberRoom: true,
+        phone: true,
+        bio: true,
+        treatedDiseases: true,
+        createdAt: true,
+        department: {
+          select: { id: true, nameEn: true, nameBn: true },
+        },
         schedules: {
+          where: { approvalStatus: 'APPROVED' },
           orderBy: { dayOfWeek: 'asc' },
+          select: {
+            id: true,
+            dayOfWeek: true,
+            startTime: true,
+            endTime: true,
+            chamberName: true,
+            chamberAddress: true,
+            roomNumber: true,
+            consultationFee: true,
+            isTelemedicine: true,
+          },
         },
       },
       orderBy: { experienceYears: 'desc' },
@@ -119,7 +146,7 @@ export async function GET(
         consultation_days_en: daysEn,
         consultation_time: genericConsultationTime,
         consultation_schedule_details: timeSlots,
-        poster_url: doc.photoUrl || null,
+        poster_url: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(doc.id)}&v=${doc.createdAt ? new Date(doc.createdAt).getTime() : 1}`,
         
         // Additional detailed fields
         degrees: doc.degrees,

@@ -381,7 +381,7 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
       return [{
         name: doc.hospital?.name || 'প্রধান চেম্বার',
         address: doc.chamberRoom || doc.hospital?.district?.name || 'চুয়াডাঙ্গা',
-        phone: doc.hospital?.phone || doc.phone || '+88076162588',
+        phone: doc.phone || doc.hospital?.phone || '',
         division: '',
         district: '',
         isTelemedicine: false,
@@ -407,7 +407,7 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
         map[key] = {
           name: key,
           address: s.chamberAddress || doc.chamberRoom || 'চেম্বার কক্ষ',
-          phone: s.serialPhone || doc.hospital?.phone || doc.phone || '+88076162588',
+          phone: s.serialPhone || doc.phone || doc.hospital?.phone || '',
           division: s.division || '',
           district: s.district || '',
           isTelemedicine: Boolean(s.isTelemedicine),

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 import { invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
@@ -106,6 +106,9 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       .catch(() => {});
 
     invalidateDashboardCache(params.id);
+    revalidateTag('home');
+    revalidateTag('hospitals');
+    revalidateTag('doctors');
     revalidatePath('/');
     revalidatePath('/hospitals');
     revalidatePath('/doctors');
@@ -156,6 +159,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       })
       .catch(() => null);
 
+    revalidateTag('home');
+    revalidateTag('hospitals');
+    revalidateTag('doctors');
     revalidatePath('/hospitals');
     revalidatePath('/');
     invalidateDashboardCache(hospital.id);
@@ -194,6 +200,9 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
       .catch(() => {});
 
     invalidateDashboardCache(params.id);
+    revalidateTag('home');
+    revalidateTag('hospitals');
+    revalidateTag('doctors');
     revalidatePath('/');
     revalidatePath('/hospitals');
     revalidatePath('/doctors');

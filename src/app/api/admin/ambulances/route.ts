@@ -143,6 +143,7 @@ export async function POST(request: Request) {
       },
     });
 
+    revalidatePath('/ambulance');
     revalidatePath('/emergency');
 
     return NextResponse.json({

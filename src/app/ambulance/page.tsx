@@ -1,6 +1,6 @@
 import { Metadata } from 'next';
 import { db } from '@/lib/db';
-import { STATIC_AMBULANCES, AmbulanceItem } from '@/lib/staticAmbulanceData';
+import { AmbulanceItem } from '@/lib/staticAmbulanceData';
 import AmbulanceDirectoryClientView from '@/components/AmbulanceDirectoryClientView';
 
 export const revalidate = 60;
@@ -63,7 +63,7 @@ export default async function AmbulanceDirectoryPage() {
   }
 
   if (dbFailed) {
-    ambulances = STATIC_AMBULANCES;
+    ambulances = [];
   }
 
   return (

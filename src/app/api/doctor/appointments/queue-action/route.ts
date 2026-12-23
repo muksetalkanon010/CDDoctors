@@ -102,6 +102,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'অ্যাপয়েন্টমেন্ট পাওয়া যায়নি।' }, { status: 404 });
     }
 
+    // Prevent Doctor A from modifying Doctor B's appointments
+    if (doctorSessionId && targetAppointment.doctorId !== doctorSessionId && !isHospitalOrAdmin) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     let updateData: any = {};
 
     switch (action) {

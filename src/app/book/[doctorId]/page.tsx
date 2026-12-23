@@ -121,7 +121,7 @@ export default function AppointmentBookingPage() {
       });
   }, [doctorId]);
 
-  const doctorPhoneRaw = doctor?.phone || doctor?.hospital?.phone || '+8801700000000';
+  const doctorPhoneRaw = doctor?.phone || doctor?.hospital?.phone || '';
 
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

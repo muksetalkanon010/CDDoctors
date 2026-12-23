@@ -37,11 +37,8 @@ interface PageProps {
   };
 }
 
-import { FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
-
 export default async function HospitalProfilePage({ params }: PageProps) {
   let hospital: any = null;
-  let dbFailed = false;
 
   try {
     hospital = await db.hospital.findUnique({
@@ -54,7 +51,23 @@ export default async function HospitalProfilePage({ params }: PageProps) {
         },
         doctors: {
           where: { status: 'ACTIVE' },
-          include: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            degrees: true,
+            specialization: true,
+            bmdcNumber: true,
+            experienceYears: true,
+            consultationFee: true,
+            chamberRoom: true,
+            phone: true,
+            createdAt: true,
+            isTelemedicineAvailable: true,
+            telemedicineFee: true,
+            status: true,
+            hospitalId: true,
+            departmentId: true,
             schedules: {
               where: { approvalStatus: 'APPROVED' },
             },
@@ -64,6 +77,13 @@ export default async function HospitalProfilePage({ params }: PageProps) {
     });
 
     if (hospital) {
+      const hV = hospital.updatedAt ? new Date(hospital.updatedAt).getTime() : 1;
+      hospital = {
+        ...hospital,
+        logoUrl: `/api/media/image?type=hospital-logo&id=${encodeURIComponent(hospital.id)}&v=${hV}`,
+        coverUrl: `/api/media/image?type=hospital-cover&id=${encodeURIComponent(hospital.id)}&v=${hV}`,
+      };
+
       // Also fetch doctors with approved chamber affiliations at this hospital
       const affiliatedSchedules = await db.doctorSchedule.findMany({
         where: {
@@ -73,7 +93,23 @@ export default async function HospitalProfilePage({ params }: PageProps) {
         },
         include: {
           doctor: {
-            include: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              degrees: true,
+              specialization: true,
+              bmdcNumber: true,
+              experienceYears: true,
+              consultationFee: true,
+              chamberRoom: true,
+              phone: true,
+              createdAt: true,
+              isTelemedicineAvailable: true,
+              telemedicineFee: true,
+              status: true,
+              hospitalId: true,
+              departmentId: true,
               schedules: {
                 where: { approvalStatus: 'APPROVED' },
               },
@@ -82,23 +118,28 @@ export default async function HospitalProfilePage({ params }: PageProps) {
         },
       }).catch(() => []);
 
-      // Merge direct & affiliated doctors uniquely
+      // Merge direct & affiliated doctors uniquely and serve optimized image URLs
       const doctorMap = new Map<string, any>();
-      (hospital.doctors || []).forEach((doc: any) => doctorMap.set(doc.id, doc));
+      (hospital.doctors || []).forEach((doc: any) => {
+        const dV = doc.createdAt ? new Date(doc.createdAt).getTime() : 1;
+        doctorMap.set(doc.id, {
+          ...doc,
+          photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(doc.id)}&v=${dV}`,
+        });
+      });
       affiliatedSchedules.forEach((sch: any) => {
         if (sch.doctor && sch.doctor.status === 'ACTIVE' && !doctorMap.has(sch.doctor.id)) {
-          doctorMap.set(sch.doctor.id, sch.doctor);
+          const dV = sch.doctor.createdAt ? new Date(sch.doctor.createdAt).getTime() : 1;
+          doctorMap.set(sch.doctor.id, {
+            ...sch.doctor,
+            photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(sch.doctor.id)}&v=${dV}`,
+          });
         }
       });
       hospital.doctors = Array.from(doctorMap.values());
     }
   } catch (err) {
-    dbFailed = true;
-    console.error('Error fetching hospital by slug, using fallback:', err);
-  }
-
-  if (dbFailed && !hospital) {
-    hospital = FALLBACK_HOSPITALS.find((h) => h.slug === params.slug) || null;
+    console.error('Error fetching hospital by slug:', err);
   }
 
   if (!hospital) {

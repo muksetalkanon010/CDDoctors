@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { FALLBACK_DOCTORS, FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 import { getAllDistrictSlugs } from '@/lib/districtUtils';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +15,7 @@ export async function GET() {
     { path: '/hospitals', priority: '0.9', changefreq: 'weekly' },
     { path: '/telemedicine', priority: '0.85', changefreq: 'daily' },
     { path: '/blood', priority: '0.85', changefreq: 'daily' },
-    { path: '/emergency', priority: '0.8', changefreq: 'weekly' },
+    { path: '/ambulance', priority: '0.85', changefreq: 'weekly' },
     { path: '/districts', priority: '0.75', changefreq: 'weekly' },
     { path: '/health-tips', priority: '0.75', changefreq: 'daily' },
     { path: '/about', priority: '0.5', changefreq: 'monthly' },
@@ -66,21 +65,7 @@ export async function GET() {
     console.error('Error querying live doctors for sitemap:', err);
   }
 
-  // 2. Fallback Doctors (ensuring all doctor pages are always covered)
-  for (const doc of FALLBACK_DOCTORS) {
-    const slug = doc.slug || doc.id;
-    if (!addedSlugs.has(slug)) {
-      addedSlugs.add(slug);
-      urls += `\n  <url>
-    <loc>${baseUrl}/doctors/${slug}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
-  </url>`;
-    }
-  }
-
-  // 3. Live Hospitals from PostgreSQL Database
+  // 2. Live Hospitals from PostgreSQL Database
   const addedHospSlugs = new Set<string>();
 
   try {
@@ -112,21 +97,7 @@ export async function GET() {
     console.error('Error querying live hospitals for sitemap:', err);
   }
 
-  // 4. Fallback Hospitals
-  for (const hosp of FALLBACK_HOSPITALS) {
-    const slug = hosp.slug || hosp.id;
-    if (!addedHospSlugs.has(slug)) {
-      addedHospSlugs.add(slug);
-      urls += `\n  <url>
-    <loc>${baseUrl}/hospitals/${slug}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>`;
-    }
-  }
-
-  // 5. Bangladesh 64 District Landing Pages (High Geo-Targeting SEO Priority)
+  // 3. Bangladesh 64 District Landing Pages (High Geo-Targeting SEO Priority)
   const allDistricts = getAllDistrictSlugs();
   for (const d of allDistricts) {
     urls += `\n  <url>

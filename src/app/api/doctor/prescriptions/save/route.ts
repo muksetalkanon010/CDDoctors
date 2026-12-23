@@ -94,38 +94,44 @@ export async function POST(request: NextRequest) {
           : null;
 
       if (!doctorExists) {
-        return NextResponse.json({
-          success: true,
-          prescription: {
-            id: `demo-rx-${Date.now()}`,
-            prescriptionCode: generatedCode,
-            doctorId,
-            patientName,
-            patientPhone,
-            patientAge: patientAge ? parseInt(patientAge, 10) : null,
-            patientGender: patientGender || null,
-            patientWeight: patientWeight || null,
-            bp: bp || null,
-            pulse: pulse || null,
-            temperature: temperature || null,
-            bloodSugar: bloodSugar || null,
-            chiefComplaints: complaintsJson,
-            clinicalFindings: clinicalFindings || null,
-            diagnosis: diagnosis || null,
-            investigations: investigationsJson,
-            medicinesJson,
-            advice: advice || null,
-            nextVisit: nextVisit || null,
-            createdAt: new Date().toISOString(),
-            doctor: {
-              id: doctorId,
-              name: 'ডা. মাহমুদুল হাসান (Demo)',
-              degrees: 'MBBS, FCPS (Medicine)',
-              specialization: 'মেডিসিন বিশেষজ্ঞ',
+        if (process.env.NODE_ENV !== 'production' && doctorId === 'dev-demo-doctor-hasan') {
+          return NextResponse.json({
+            success: true,
+            prescription: {
+              id: `demo-rx-${Date.now()}`,
+              prescriptionCode: generatedCode,
+              doctorId,
+              patientName,
+              patientPhone,
+              patientAge: patientAge ? parseInt(patientAge, 10) : null,
+              patientGender: patientGender || null,
+              patientWeight: patientWeight || null,
+              bp: bp || null,
+              pulse: pulse || null,
+              temperature: temperature || null,
+              bloodSugar: bloodSugar || null,
+              chiefComplaints: complaintsJson,
+              clinicalFindings: clinicalFindings || null,
+              diagnosis: diagnosis || null,
+              investigations: investigationsJson,
+              medicinesJson,
+              advice: advice || null,
+              nextVisit: nextVisit || null,
+              createdAt: new Date().toISOString(),
+              doctor: {
+                id: doctorId,
+                name: 'ডা. মাহমুদুল হাসান (Demo)',
+                degrees: 'MBBS, FCPS (Medicine)',
+                specialization: 'মেডিসিন বিশেষজ্ঞ',
+              },
             },
-          },
-          message: 'প্রেসক্রিপশন প্রিন্টের জন্য প্রস্তুত!',
-        });
+            message: 'প্রেসক্রিপশন প্রিন্টের জন্য প্রস্তুত!',
+          });
+        }
+        return NextResponse.json(
+          { success: false, error: 'ডাক্তারের প্রোফাইল পাওয়া যায়নি।' },
+          { status: 404 }
+        );
       }
 
       // Create new prescription

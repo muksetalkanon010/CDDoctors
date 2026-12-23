@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
@@ -129,11 +129,24 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       data: updateData,
     });
 
+    // Preserve primary chamber metadata (name, address, serialPhone, location) when updating schedules
+    const existingSchedules = await db.doctorSchedule
+      .findMany({ where: { doctorId: params.id } })
+      .catch(() => []);
+    const primaryExisting =
+      existingSchedules.find((s) => s.approvalStatus === 'APPROVED' && s.chamberName) ||
+      existingSchedules[0] ||
+      null;
+
     // Update schedules if scheduleSlots or availableDays is provided
     if (Array.isArray(scheduleSlots) && scheduleSlots.length > 0) {
       const scheduleRows: {
         doctorId: string;
         hospitalId?: string;
+        chamberName?: string | null;
+        chamberAddress?: string | null;
+        division?: string | null;
+        district?: string | null;
         roomNumber: string;
         consultationFee: number | null;
         dayOfWeek: number;
@@ -141,6 +154,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
         endTime: string;
         slotDurationMinutes: number;
         maxPatients: number;
+        approvalStatus: string;
       }[] = [];
 
       for (const slot of scheduleSlots) {
@@ -148,16 +162,25 @@ export async function PUT(request: Request, { params }: { params: { id: string }
         const start = typeof slot?.startTime === 'string' && slot.startTime ? slot.startTime : '17:00';
         const end = typeof slot?.endTime === 'string' && slot.endTime ? slot.endTime : '20:00';
         for (const d of slotDays) {
+          const prevMatch = existingSchedules.find(
+            (s) => s.dayOfWeek === Number(d) && s.startTime === start && s.endTime === end
+          );
+          const meta = prevMatch || primaryExisting;
           scheduleRows.push({
             doctorId: params.id,
-            hospitalId: doctor.hospitalId || existingDoctor.hospitalId || undefined,
-            roomNumber: chamberRoom || existingDoctor.chamberRoom || 'Room 101',
+            hospitalId: meta?.hospitalId || doctor.hospitalId || existingDoctor.hospitalId || undefined,
+            chamberName: meta?.chamberName || null,
+            chamberAddress: meta?.chamberAddress || null,
+            division: meta?.division || null,
+            district: meta?.district || null,
+            roomNumber: chamberRoom || meta?.roomNumber || existingDoctor.chamberRoom || 'Room 101',
             consultationFee: parsedFee ?? null,
             dayOfWeek: Number(d),
             startTime: start,
             endTime: end,
-            slotDurationMinutes: 20,
-            maxPatients: 15,
+            slotDurationMinutes: meta?.slotDurationMinutes || 20,
+            maxPatients: meta?.maxPatients || 15,
+            approvalStatus: meta?.approvalStatus || 'APPROVED',
           });
         }
       }
@@ -171,7 +194,11 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       await db.doctorSchedule.createMany({
         data: availableDays.map((day: number) => ({
           doctorId: params.id,
-          hospitalId: doctor.hospitalId || existingDoctor.hospitalId || undefined,
+          hospitalId: primaryExisting?.hospitalId || doctor.hospitalId || existingDoctor.hospitalId || undefined,
+          chamberName: primaryExisting?.chamberName || null,
+          chamberAddress: primaryExisting?.chamberAddress || null,
+          division: primaryExisting?.division || null,
+          district: primaryExisting?.district || null,
           roomNumber: chamberRoom || existingDoctor.chamberRoom || 'Room 101',
           consultationFee: parsedFee ?? null,
           dayOfWeek: Number(day),
@@ -179,6 +206,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
           endTime: '20:00',
           slotDurationMinutes: 20,
           maxPatients: 15,
+          approvalStatus: 'APPROVED',
         })),
       });
     }
@@ -196,8 +224,12 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       console.log('Audit log skipped');
     }
 
+    revalidateTag('home');
+    revalidateTag('doctors');
+    revalidateTag('hospitals');
     revalidatePath('/');
     revalidatePath('/doctors');
+    revalidatePath(`/doctors/${params.id}`);
     revalidatePath('/telemedicine');
     revalidatePath('/hospitals');
     revalidatePath('/districts');
@@ -231,8 +263,12 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
       })
       .catch(() => {});
 
+    revalidateTag('home');
+    revalidateTag('doctors');
+    revalidateTag('hospitals');
     revalidatePath('/');
     revalidatePath('/doctors');
+    revalidatePath(`/doctors/${params.id}`);
     revalidatePath('/telemedicine');
     revalidatePath('/hospitals');
     revalidatePath('/districts');

@@ -2,7 +2,6 @@ import React, { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import { db } from '@/lib/db';
-import { FALLBACK_DOCTORS } from '@/lib/staticHospitalData';
 import DoctorDetailClientView from './DoctorDetailClientView';
 
 export const revalidate = 60;
@@ -13,12 +12,69 @@ const getCachedDoctor = cache(async (id: string) => {
       where: {
         OR: [{ id }, { slug: id }],
       },
-      include: {
-        hospital: { include: { district: true } },
-        department: true,
+      select: {
+        id: true,
+        name: true,
+        nameEn: true,
+        slug: true,
+        degrees: true,
+        degreesBn: true,
+        specialization: true,
+        specializationEn: true,
+        designationBn: true,
+        designationEn: true,
+        bmdcNumber: true,
+        experienceYears: true,
+        bio: true,
+        treatedDiseases: true,
+        languages: true,
+        consultationFee: true,
+        chamberRoom: true,
+        chamberAddress: true,
+        phone: true,
+        photoUrl: true,
+        posterUrl: true,
+        status: true,
+        isTelemedicineAvailable: true,
+        telemedicineFee: true,
+        createdAt: true,
+        hospitalId: true,
+        departmentId: true,
+        hospital: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            address: true,
+            phone: true,
+            emergencyPhone: true,
+            district: { select: { id: true, nameBn: true, nameEn: true, slug: true } },
+          },
+        },
+        department: {
+          select: { id: true, nameBn: true, nameEn: true },
+        },
         schedules: {
           where: { approvalStatus: 'APPROVED' },
           orderBy: { dayOfWeek: 'asc' },
+          select: {
+            id: true,
+            doctorId: true,
+            hospitalId: true,
+            chamberName: true,
+            chamberAddress: true,
+            roomNumber: true,
+            division: true,
+            district: true,
+            dayOfWeek: true,
+            startTime: true,
+            endTime: true,
+            consultationFee: true,
+            slotDurationMinutes: true,
+            maxPatients: true,
+            isTelemedicine: true,
+            approvalStatus: true,
+          },
         },
         _count: {
           select: {
@@ -44,7 +100,7 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = params;
   const { doctor: dbDoc } = await getCachedDoctor(id);
-  const doctor: any = dbDoc || FALLBACK_DOCTORS.find((d) => d.id === id || d.slug === id) || null;
+  const doctor: any = dbDoc || null;
 
   if (!doctor) {
     return {
@@ -95,13 +151,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function DoctorProfilePage({ params }: PageProps) {
   const { id } = params;
-  const { doctor: dbDoctor, dbFailed } = await getCachedDoctor(id);
-  let doctor: any = dbDoctor;
-
-  // Only fall back to static doctors if the database query itself failed
-  if (dbFailed && !doctor) {
-    doctor = FALLBACK_DOCTORS.find((d) => d.id === id || d.slug === id) || null;
-  }
+  const { doctor: dbDoctor } = await getCachedDoctor(id);
+  const doctor: any = dbDoctor;
 
   if (!doctor) {
     notFound();

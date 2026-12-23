@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
-import { FALLBACK_DONORS } from '@/lib/staticHospitalData';
 import { getDonorCooldownInfo } from '@/lib/bloodDonorCooldown';
 
 export const dynamic = 'force-dynamic';
@@ -96,26 +95,8 @@ export async function GET(request: Request) {
       console.error('Error querying blood donors from DB:', err);
     }
 
-    // Only fall back to static donors if the database query itself failed
     if (dbFailed) {
-      donors = FALLBACK_DONORS.filter((donor) => {
-        if (bloodGroup && bloodGroup !== 'All' && donor.bloodGroup !== bloodGroup) return false;
-        if (area && area !== 'All' && donor.area !== area) return false;
-        if (district && district !== 'All' && district !== 'সকল জেলা') {
-          const dLow = district.toLowerCase();
-          const matchDist = donor.address.toLowerCase().includes(dLow) || donor.area.toLowerCase().includes(dLow);
-          if (!matchDist) return false;
-        }
-        if (q && q.trim() !== '') {
-          const term = q.trim().toLowerCase();
-          return (
-            donor.fullName.toLowerCase().includes(term) ||
-            donor.address.toLowerCase().includes(term) ||
-            (donor.note && donor.note.toLowerCase().includes(term))
-          );
-        }
-        return true;
-      });
+      donors = [];
     }
 
     // Privacy Protection: Mask phone numbers for visitors who are not logged in

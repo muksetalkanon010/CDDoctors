@@ -706,7 +706,7 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
       return [{
         name: doctor.hospital?.name || 'প্রধান চেম্বার',
         address: doctor.chamberRoom || doctor.hospital?.address || 'চুয়াডাঙ্গা',
-        phone: doctor.phone || doctor.hospital?.phone || '+88076162588',
+        phone: doctor.phone || doctor.hospital?.phone || '',
         isTelemedicine: false,
         fee: doctor.consultationFee ?? null,
         schedules: []
@@ -720,7 +720,7 @@ export default function DoctorDetailClientView({ doctor }: DoctorDetailClientPro
         map[key] = {
           name: key,
           address: s.chamberAddress || doctor.chamberRoom || doctor.hospital?.address || 'চেম্বার কক্ষ',
-          phone: s.serialPhone || doctor.phone || doctor.hospital?.phone || '+88076162588',
+          phone: s.serialPhone || doctor.phone || doctor.hospital?.phone || '',
           isTelemedicine: Boolean(s.isTelemedicine),
           fee: s.consultationFee ?? doctor.consultationFee ?? null,
           schedules: []

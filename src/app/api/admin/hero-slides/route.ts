@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     });
 
     try {
-      revalidateTag('home-data');
+      revalidateTag('home');
       revalidatePath('/');
     } catch {}
 

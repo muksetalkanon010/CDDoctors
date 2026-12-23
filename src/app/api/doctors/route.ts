@@ -15,22 +15,6 @@ const DOCTORS_CACHE_TTL = 45000; // 45 seconds
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const cacheKey = request.url;
-    const now = Date.now();
-
-    // Fast Path: In-memory cache hit (< 1ms)
-    if (doctorsCache.has(cacheKey)) {
-      const entry = doctorsCache.get(cacheKey)!;
-      if (now - entry.timestamp < DOCTORS_CACHE_TTL) {
-        return NextResponse.json(entry.data, {
-          headers: {
-            'Access-Control-Allow-Origin': '*',
-            'X-Cache': 'HIT',
-            'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90',
-          },
-        });
-      }
-    }
     const query = searchParams.get('q') || searchParams.get('query') || '';
     const specialty = searchParams.get('specialty') || searchParams.get('department') || '';
     const hospital = searchParams.get('hospital') || searchParams.get('hospitalSlug') || searchParams.get('hospitalId') || '';
@@ -66,28 +50,37 @@ export async function GET(request: Request) {
       status: 'ACTIVE',
     };
 
+    // Build AND conditions to prevent cross-filter OR leaks between hospital and area
+    const andConditions: any[] = [];
+
     // Filter by Hospital
     if (hospital) {
-      where.hospital = {
-        OR: [
-          { id: hospital },
-          { slug: hospital },
-          { name: { contains: hospital } },
-        ],
-      };
+      andConditions.push({
+        hospital: {
+          OR: [
+            { id: hospital },
+            { slug: hospital },
+            { name: { contains: hospital } },
+          ],
+        },
+      });
     }
 
     // Filter by Area / District
     if (area) {
-      where.hospital = {
-        ...(where.hospital || {}),
+      andConditions.push({
         OR: [
-          ...(where.hospital?.OR || []),
-          { address: { contains: area } },
-          { district: { nameEn: { contains: area } } },
-          { district: { nameBn: { contains: area } } },
+          { chamberAddress: { contains: area } },
+          { hospital: { address: { contains: area } } },
+          { hospital: { district: { nameEn: { contains: area } } } },
+          { hospital: { district: { nameBn: { contains: area } } } },
+          { schedules: { some: { approvalStatus: 'APPROVED', district: { contains: area } } } },
         ],
-      };
+      });
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     // Filter by Fee range
@@ -172,12 +165,18 @@ export async function GET(request: Request) {
             },
           },
           schedules: {
+            where: { approvalStatus: 'APPROVED' },
             select: {
               id: true,
               hospitalId: true,
               approvalStatus: true,
               chamberName: true,
+              chamberAddress: true,
               roomNumber: true,
+              consultationFee: true,
+              isTelemedicine: true,
+              district: true,
+              division: true,
               dayOfWeek: true,
               startTime: true,
               endTime: true,
@@ -209,11 +208,11 @@ export async function GET(request: Request) {
         bmdcNumber: doc.bmdcNumber,
         experienceYears: doc.experienceYears,
         consultationFee: doc.consultationFee,
-        feeFormatted: `${doc.consultationFee} ৳`,
+        feeFormatted: doc.consultationFee ? `${doc.consultationFee} ৳` : '',
         chamberRoom: doc.chamberRoom,
         phone: contactPhone,
         callUrl: contactPhone ? `tel:${contactPhone.replace(/\s+/g, '')}` : '',
-        photoUrl: doc.photoUrl,
+        photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(doc.id)}&v=${doc.createdAt ? new Date(doc.createdAt).getTime() : 1}`,
         bio: doc.bio || '',
         treatedDiseases: doc.treatedDiseases || '',
         languages: doc.languages,
@@ -262,18 +261,10 @@ export async function GET(request: Request) {
       doctors,
     };
 
-    // Store in memory cache
-    doctorsCache.set(cacheKey, { data: responsePayload, timestamp: now });
-    if (doctorsCache.size > 100) {
-      const oldestKey = doctorsCache.keys().next().value;
-      if (oldestKey) doctorsCache.delete(oldestKey);
-    }
-
     return NextResponse.json(responsePayload, {
       headers: {
         'Access-Control-Allow-Origin': '*',
-        'X-Cache': 'MISS',
-        'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90',
+        'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30',
       },
     });
   } catch (error: any) {

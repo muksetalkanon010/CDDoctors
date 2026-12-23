@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { FALLBACK_DOCTORS, FALLBACK_HOSPITALS } from '@/lib/staticHospitalData';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -299,22 +298,10 @@ export async function GET(request: Request) {
     }
 
     if (!doctor) {
-      const fallbackDoc: any = FALLBACK_DOCTORS[0];
-      const fallbackHosp: any = FALLBACK_HOSPITALS[0];
-      doctor = {
-        ...fallbackDoc,
-        posterUrl: fallbackDoc.photoUrl,
-        hospital: fallbackHosp,
-        department: { id: 'd-1', nameEn: 'Medicine', nameBn: 'মেডিসিন' },
-        schedules: [
-          { dayOfWeek: 6, startTime: '16:00', endTime: '20:00' },
-          { dayOfWeek: 0, startTime: '16:00', endTime: '20:00' },
-          { dayOfWeek: 1, startTime: '16:00', endTime: '20:00' },
-          { dayOfWeek: 2, startTime: '16:00', endTime: '20:00' },
-          { dayOfWeek: 3, startTime: '16:00', endTime: '20:00' },
-          { dayOfWeek: 4, startTime: '16:00', endTime: '20:00' },
-        ],
-      };
+      return NextResponse.json(
+        { success: false, error: 'No active doctors found in database for social posting.' },
+        { status: 404 }
+      );
     }
 
     // 3. Format Schedule Summary
@@ -405,70 +392,11 @@ export async function GET(request: Request) {
 
     return NextResponse.json(responsePayload);
   } catch (error: any) {
-    console.error('Error fetching social doctor post data (activating fallback):', error);
-    const fallbackDoc: any = FALLBACK_DOCTORS[0];
-    const fallbackHosp: any = FALLBACK_HOSPITALS[0];
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://cddoctors.com';
-    const profileUrl = `${baseUrl}/doctors/${fallbackDoc.slug}`;
-    const scheduleSummaryBn = 'শনি, রবি, সোম, মঙ্গ, বুধ, বৃহ (বিকাল ৪:০০ থেকে রাত ৮:০০)';
-    const hashtags = generateHashtags(fallbackDoc.specialization, fallbackHosp.name);
-    const suggestedCaption = buildEngagingFacebookCaption(fallbackDoc, scheduleSummaryBn, profileUrl, hashtags);
-    const firstComment = `চুয়াডাঙ্গাতে ২৪/৭ ডাক্তার, হাসপাতাল, রক্ত বা স্বাস্থ্যসেবা সংক্রান্ত তাৎক্ষণিক যেকোনো তথ্য সেবা পেতে আমাদের পেইজে সরাসরি মেসেজ (Inbox) করুন।
-
-🌐 ওয়েবসাইট: ${baseUrl}`;
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        doctor_id: fallbackDoc.id,
-        name: fallbackDoc.name,
-        slug: fallbackDoc.slug,
-        degrees: fallbackDoc.degrees,
-        specialization: fallbackDoc.specialization,
-        bmdc_number: fallbackDoc.bmdcNumber,
-        experience_years: fallbackDoc.experienceYears,
-        chamber_room: fallbackDoc.chamberRoom,
-        consultation_fee: fallbackDoc.consultationFee,
-        phone: fallbackDoc.phone,
-        bio: fallbackDoc.bio,
-        treated_diseases: fallbackDoc.treatedDiseases,
-        treated_diseases_list: ['উচ্চ রক্তচাপ ও হৃদরোগের চিকিৎসা', 'দীর্ঘমেয়াদী রোগ ও পরামর্শ', 'বিশেষজ্ঞ স্বাস্থ্য পরামর্শ'],
-        hospital: {
-          id: fallbackHosp.id,
-          name: fallbackHosp.name,
-          slug: fallbackHosp.slug,
-          address: fallbackHosp.address,
-          phone: fallbackHosp.phone,
-          emergency_phone: fallbackHosp.emergencyPhone,
-        },
-        department: { id: 'd-1', name_en: 'Cardiology', name_bn: 'হৃদরোগ' },
-        schedule: {
-          available_days_bn: ['শনি', 'রবি', 'সোম', 'মঙ্গ', 'বুধ', 'বৃহ'],
-          available_days_full_bn: ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'],
-          schedule_summary_bn: scheduleSummaryBn,
-          time_range_bn: 'বিকাল ৪:০০ থেকে রাত ৮:০০',
-          raw_schedules: [],
-        },
-        social_assets: {
-          poster_url: fallbackDoc.photoUrl,
-          is_fallback_poster: true,
-          doctor_avatar_url: fallbackDoc.photoUrl,
-          profile_url: profileUrl,
-        },
-        facebook_post: {
-          caption: suggestedCaption,
-          first_comment: firstComment,
-          hashtags: hashtags,
-          image_url: fallbackDoc.photoUrl,
-        },
-        metadata: {
-          last_social_posted_at: null,
-          preview_mode: false,
-          fallback_mode: true,
-          generated_at: new Date().toISOString(),
-        },
-      },
-    });
+    console.error('Error fetching social doctor post data:', error);
+    return NextResponse.json(
+      { success: false, error: 'Failed to load doctor post data from database.' },
+      { status: 500 }
+    );
   }
 }
 

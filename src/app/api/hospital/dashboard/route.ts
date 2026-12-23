@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getSession } from '@/lib/auth';
+import { requireHospitalAccess } from '@/lib/auth';
 import { dashboardCache, invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
 
 export const dynamic = 'force-dynamic';
@@ -16,17 +16,31 @@ export async function GET(request: Request) {
     const hospitalIdParam = searchParams.get('hospitalId');
     const now = Date.now();
 
-    // Fast Path 1: Instant cache hit if hospitalId is passed (< 1ms response)
-    if (hospitalIdParam && dashboardCache.has(hospitalIdParam)) {
-      const entry = dashboardCache.get(hospitalIdParam)!;
+    let session: any;
+    try {
+      session = await requireHospitalAccess(
+        hospitalIdParam || undefined,
+        ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN', 'HOSPITAL_STAFF']
+      );
+    } catch (authErr: any) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: authErr?.message === 'FORBIDDEN' ? 403 : 401 }
+      );
+    }
+
+    // Determine targeted hospital ID strictly from authorized session or admin param
+    let targetHospitalId = hospitalIdParam || session.hospitalId || null;
+
+    // Fast Path 1: Instant cache hit AFTER authorization check
+    if (targetHospitalId && dashboardCache.has(targetHospitalId)) {
+      const entry = dashboardCache.get(targetHospitalId)!;
       if (now - entry.timestamp < CACHE_TTL_MS) {
         return NextResponse.json(entry.data, {
-          headers: { 'X-Cache': 'HIT', 'Cache-Control': 'public, s-maxage=25, stale-while-revalidate=50' },
+          headers: { 'X-Cache': 'HIT', 'Cache-Control': 'private, no-store' },
         });
       }
     }
-
-    const session = await getSession().catch(() => null);
 
     // Fast Path 2: All hospitals list cached in memory
     let allHospitals: any[] = [];
@@ -34,7 +48,7 @@ export async function GET(request: Request) {
       allHospitals = cachedHospitalsList.data;
     } else {
       allHospitals = await db.hospital.findMany({
-        where: { status: { in: ['ACTIVE', 'PENDING'] } },
+        where: { status: { in: ['ACTIVE', 'PENDING', 'APPROVED'] } },
         select: {
           id: true,
           name: true,
@@ -58,14 +72,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'কোনো হাসপাতাল ডাটাবেজে পাওয়া যায়নি।' }, { status: 404 });
     }
 
-    // Determine targeted hospital ID
-    let targetHospitalId = hospitalIdParam;
-    if (!targetHospitalId && session?.hospitalId) {
-      targetHospitalId = session.hospitalId;
-    }
-    if (!targetHospitalId) {
-      const cmc = allHospitals.find((h) => h.slug.includes('chuadanga-medical-center') || h.name.includes('Chuadanga Medical Center'));
-      targetHospitalId = cmc ? cmc.id : allHospitals[0].id;
+    if (!targetHospitalId && (session.role === 'SUPER_ADMIN' || session.role === 'OWNER_ADMIN')) {
+      targetHospitalId = allHospitals[0].id;
     }
 
     if (!targetHospitalId) {
@@ -77,7 +85,7 @@ export async function GET(request: Request) {
       const entry = dashboardCache.get(targetHospitalId)!;
       if (now - entry.timestamp < CACHE_TTL_MS) {
         return NextResponse.json(entry.data, {
-          headers: { 'X-Cache': 'HIT', 'Cache-Control': 'public, s-maxage=25, stale-while-revalidate=50' },
+          headers: { 'X-Cache': 'HIT', 'Cache-Control': 'private, no-store' },
         });
       }
     }
@@ -258,7 +266,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json(responsePayload, {
-      headers: { 'X-Cache': 'MISS', 'Cache-Control': 'public, s-maxage=25, stale-while-revalidate=50' },
+      headers: { 'X-Cache': 'MISS', 'Cache-Control': 'private, no-store' },
     });
   } catch (error: any) {
     console.error('Hospital dashboard API error:', error);

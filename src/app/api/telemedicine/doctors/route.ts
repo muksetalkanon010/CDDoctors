@@ -171,37 +171,79 @@ export async function GET(request: NextRequest) {
           isTelemedicineAvailable: true,
           ...(specialty !== 'All' ? { specialization: { contains: specialty } } : {}),
         },
-        include: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          degrees: true,
+          specialization: true,
+          bmdcNumber: true,
+          experienceYears: true,
+          consultationFee: true,
+          telemedicineFee: true,
+          isTelemedicineAvailable: true,
+          chamberRoom: true,
+          chamberAddress: true,
+          phone: true,
+          createdAt: true,
+          hospitalId: true,
+          departmentId: true,
           hospital: {
-            include: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              address: true,
+              phone: true,
               district: {
-                include: {
-                  division: true,
+                select: {
+                  id: true,
+                  nameBn: true,
+                  nameEn: true,
+                  slug: true,
+                  division: { select: { id: true, nameBn: true, nameEn: true } },
                 },
               },
             },
           },
-          department: true,
-          schedules: true,
+          department: { select: { id: true, nameBn: true, nameEn: true } },
+          schedules: {
+            where: { approvalStatus: 'APPROVED' },
+            select: {
+              id: true,
+              dayOfWeek: true,
+              startTime: true,
+              endTime: true,
+              chamberName: true,
+              chamberAddress: true,
+              roomNumber: true,
+              district: true,
+              consultationFee: true,
+              isTelemedicine: true,
+            },
+          },
         },
-        orderBy: { experienceYears: 'desc' }
+        orderBy: { experienceYears: 'desc' },
       });
 
       if (dbDocs && dbDocs.length > 0) {
-        doctors = dbDocs.map((doc: any) => ({
-          ...doc,
-          telemedicineFee: doc.telemedicineFee || 500,
-          isTelemedicineAvailable: doc.isTelemedicineAvailable !== false,
-        }));
+        doctors = dbDocs.map((doc: any) => {
+          const v = doc.createdAt ? new Date(doc.createdAt).getTime() : 1;
+          return {
+            ...doc,
+            photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(doc.id)}&v=${v}`,
+            telemedicineFee: doc.telemedicineFee || 500,
+            isTelemedicineAvailable: doc.isTelemedicineAvailable !== false,
+          };
+        });
       }
     } catch (dbErr) {
       dbFailed = true;
-      console.warn('DB error fetching telemedicine doctors, using fallback:', dbErr);
+      console.warn('DB error fetching telemedicine doctors:', dbErr);
     }
 
-    // Only fall back to static doctors if the database query itself failed
     if (dbFailed) {
-      doctors = FALLBACK_TELEMEDICINE_DOCTORS;
+      doctors = [];
     }
 
     // Apply Client Search Filter

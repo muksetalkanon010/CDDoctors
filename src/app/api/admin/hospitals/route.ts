@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
@@ -168,6 +168,9 @@ export async function POST(request: Request) {
       console.log('Audit log skipped');
     }
 
+    revalidateTag('home');
+    revalidateTag('hospitals');
+    revalidateTag('doctors');
     revalidatePath('/');
     revalidatePath('/hospitals');
     revalidatePath('/districts');

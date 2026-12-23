@@ -201,63 +201,9 @@ export default function DoctorPostCommentsModal({
         if (!res.ok) return;
         const data = await res.json();
         if (data.success && isMounted) {
-          if (data.comments && data.comments.length > 0) {
-            setComments(data.comments);
-            if (onCommentsCountChange) onCommentsCountChange(data.count || data.comments.length);
-          } else {
-            // High fidelity initial Instagram comments matching user reference
-            const sampleComments: CommentItem[] = [
-              {
-                id: 'sample-1',
-                postId,
-                userName: 'codernormie',
-                userAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-                content: 'ডাক্তার সাহেবের পরামর্শগুলো সবসময় খুব উপকারী হয়। বিশেষ করে রক্তচাপ নিয়ন্ত্রণ ও নিয়মিত খাদ্যতালিকা সম্পর্কিত নির্দেশনাগুলো দারুণ কার্যকর। 👏❤️',
-                likesCount: 86,
-                dislikesCount: 0,
-                createdAt: new Date(Date.now() - 3600000 * 24 * 14).toISOString(), // 2w
-                _count: { replies: 8 },
-                replies: [
-                  {
-                    id: 'sample-1-reply-1',
-                    postId,
-                    userName: doctorUsername,
-                    userAvatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
-                    content: 'অনেক ধন্যবাদ! নিয়মিত ওষুধ সেবন এবং হালকা ব্যায়াম চালিয়ে যাবেন। সুস্থ থাকুন।',
-                    likesCount: 24,
-                    dislikesCount: 0,
-                    createdAt: new Date(Date.now() - 3600000 * 24 * 10).toISOString(),
-                  },
-                ],
-              },
-              {
-                id: 'sample-2',
-                postId,
-                userName: 'suvo20_05',
-                userAvatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150&auto=format&fit=crop&q=80',
-                content: 'খুবই সহজ ও সাবলীল উপস্থাপনা। গ্রামের মানুষদের জন্যও বিষয়টি বোঝা অনেক সহজ হলো।',
-                likesCount: 24,
-                dislikesCount: 0,
-                createdAt: new Date(Date.now() - 3600000 * 24 * 7).toISOString(), // 1w
-                _count: { replies: 0 },
-                replies: [],
-              },
-              {
-                id: 'sample-3',
-                postId,
-                userName: 'tania_rahman',
-                userAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-                content: 'ডায়াবেটিস রোগীদের ক্ষেত্রে ব্লাড সুগার মনিটরিং নিয়ে যদি একটি বিস্তারিত ভিডিও দিতেন তাহলে খুব ভালো হতো স্যার।',
-                likesCount: 19,
-                dislikesCount: 0,
-                createdAt: new Date(Date.now() - 3600000 * 48).toISOString(), // 2d
-                _count: { replies: 0 },
-                replies: [],
-              },
-            ];
-            setComments(sampleComments);
-            if (onCommentsCountChange) onCommentsCountChange(sampleComments.length);
-          }
+          const list = Array.isArray(data.comments) ? data.comments : [];
+          setComments(list);
+          if (onCommentsCountChange) onCommentsCountChange(data.count || list.length);
         }
       } catch (err) {
         console.error('Error fetching post comments:', err);

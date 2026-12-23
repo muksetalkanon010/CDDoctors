@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
 import { requireHospitalAccess } from '@/lib/auth';
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
       const entry = affCache.get(cacheKey)!;
       if (now - entry.timestamp < AFF_CACHE_TTL) {
         return NextResponse.json(entry.data, {
-          headers: { 'X-Cache': 'HIT', 'Cache-Control': 'public, s-maxage=20, stale-while-revalidate=40' },
+          headers: { 'X-Cache': 'HIT', 'Cache-Control': 'private, no-store' },
         });
       }
     }
@@ -70,7 +71,7 @@ export async function GET(request: Request) {
     affCache.set(cacheKey, { data: payload, timestamp: now });
 
     return NextResponse.json(payload, {
-      headers: { 'X-Cache': 'MISS', 'Cache-Control': 'public, s-maxage=20, stale-while-revalidate=40' },
+      headers: { 'X-Cache': 'MISS', 'Cache-Control': 'private, no-store' },
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -116,6 +117,9 @@ export async function PATCH(request: Request) {
 
       affCache.clear();
       invalidateDashboardCache();
+      revalidateTag('doctors');
+      revalidateTag('hospitals');
+      revalidateTag('home');
 
       return NextResponse.json({
         success: true,
@@ -132,6 +136,9 @@ export async function PATCH(request: Request) {
 
       affCache.clear();
       invalidateDashboardCache();
+      revalidateTag('doctors');
+      revalidateTag('hospitals');
+      revalidateTag('home');
 
       return NextResponse.json({
         success: true,
@@ -216,6 +223,9 @@ export async function POST(request: Request) {
 
       affCache.clear();
       invalidateDashboardCache();
+      revalidateTag('doctors');
+      revalidateTag('hospitals');
+      revalidateTag('home');
 
       return NextResponse.json({
         success: true,
