@@ -23,3 +23,16 @@ All doctor profile cards across the platform (e.g. Doctor Directory, Hospital De
    - Card container must retain `bg-white rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300`.
    - Navy text (`text-nuvicaNavy-950`), Sky-blue accents (`bg-sky-50`, `text-sky-700`, `bg-sky-600`), and soft slate borders.
 
+## Codebase Cleanliness, Architecture & Zero-Regression Rules
+1. **No Clutter / Modular Architecture**: Keep components, API routes, and helpers clean, modular, and strictly single-purpose. Avoid growing any new file past ~400–500 lines — extract reusable UI or logic into dedicated files under `src/components/` or `src/lib/`.
+2. **Never Leave Dead Code or Demo Fallbacks**: Never add hardcoded mock/demo/fallback doctors, hospitals, donors, phone numbers, or sample comments into live production code. Handle empty or failed DB queries cleanly (`[]`, `404`, or `500`), and never cache error/empty responses inside `unstable_cache`.
+3. **Strict Security & Data Isolation**:
+   - Public API routes and Server Components MUST use explicit Prisma `select` projections and NEVER leak `passwordHash`, private emails, or wallet balances.
+   - Multi-tenant / protected APIs MUST verify session & ownership (`requireAuth`, `requireHospitalAccess`, `getDoctorSessionId`) BEFORE reading any cache or mutating data, and use `Cache-Control: private, no-store`.
+4. **Always Verify & Avoid Unrequested Pushes**:
+   - Keep image payloads lightweight using `/api/media/image` instead of returning raw Base64 blobs in list APIs.
+   - Use shared helpers (e.g., `src/lib/textNormalize.ts` for Bengali/English Unicode-safe matching) instead of duplicating logic across pages.
+   - Always run `npx tsc --noEmit --project tsconfig.json` after code edits to ensure zero regressions (`TSC_EXIT=0`).
+   - Do not run `git push` until explicitly instructed by the user.
+
+

@@ -48,3 +48,20 @@ strix_runs/
 .env.test
 /src/generated/
 YOUTUBE_QUIZ_AUTOMATION_PROJECT_CONTEXT.md
+
+# local cli wrappers & non-code presentation assets
+/claude
+/claude.cmd
+/claude.ps1
+/omniroute
+/omniroute.cmd
+/omniroute.ps1
+/omniroute-reset-password
+/omniroute-reset-password.cmd
+/omniroute-reset-password.ps1
+/setup_and_start.bat
+/README_TRANSFER_NEW_DEVICE.md
+/CD_Doctors_Hospital_Pitch_Deck.pptx
+/HealthBD_5Year_Revenue_Deck.pdf
+/YouTube_Creator_Leads_Master.xlsx
+/investor_revenue_deck.html

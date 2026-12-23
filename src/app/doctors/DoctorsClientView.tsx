@@ -279,7 +279,7 @@ export default function DoctorsClientView({
 
   // Filter doctors based on search query, category, hospital & location
   const filteredDoctors = useMemo(() => {
-    return initialDoctors.filter((doc) => {
+    return doctorsList.filter((doc) => {
       const q = searchQuery.toLowerCase().trim();
       
       // Text search match (name, degrees, specialization, hospital, dept)
