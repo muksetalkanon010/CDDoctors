@@ -55,35 +55,40 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'সঠিক রিচার্জ পরিমাণ (BDT) প্রদান করুন।' }, { status: 400 });
     }
 
-    const generatedTrxId = trxId || `TRX-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+    const generatedTrxId = trxId
+      ? String(trxId).trim()
+      : `TRX-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
-    // Atomic transaction: Update doctor's balance + create transaction record
-    const [updatedDoctor, transaction] = await db.$transaction([
-      db.doctor.update({
-        where: { id: doctorId },
-        data: {
-          walletBalance: { increment: rechargeAmount },
-        },
-      }),
-      db.walletTransaction.create({
-        data: {
-          doctorId: doctorId,
-          amount: rechargeAmount,
-          type: 'CREDIT',
-          method: method || 'BKASH',
-          senderPhone: senderPhone || '017XXXXXXXX',
-          trxId: generatedTrxId,
-          notes: `${method || 'bKash'} দিয়ে ওয়ালেট রিচার্জ সফল`,
-          status: 'COMPLETED',
-        },
-      }),
-    ]);
+    const doctor = await db.doctor.findUnique({
+      where: { id: doctorId },
+      select: { id: true, walletBalance: true },
+    });
+
+    if (!doctor) {
+      return NextResponse.json({ success: false, error: 'Doctor not found' }, { status: 404 });
+    }
+
+    // Security: Do NOT auto-credit walletBalance from unverified client requests.
+    // Record as PENDING for payment gateway / admin verification.
+    const transaction = await db.walletTransaction.create({
+      data: {
+        doctorId,
+        amount: rechargeAmount,
+        type: 'CREDIT',
+        method: method ? String(method).trim() : 'BKASH',
+        senderPhone: senderPhone ? String(senderPhone).trim() : '',
+        trxId: generatedTrxId,
+        notes: `${method || 'bKash'} ওয়ালেট রিচার্জ রিকোয়েস্ট (যাচাইয়ের অপেক্ষায়)`,
+        status: 'PENDING',
+      },
+    });
 
     return NextResponse.json({
       success: true,
-      message: `৳${rechargeAmount} টাকা সফলভাবে ওয়ালেটে যোগ হয়েছে!`,
-      wallet_balance: updatedDoctor.walletBalance,
-      transaction: transaction,
+      pending: true,
+      message: `৳${rechargeAmount} টাকা রিচার্জের রিকোয়েস্ট জমা হয়েছে। পেমেন্ট যাচাই শেষে আপনার ওয়ালেটে ব্যালেন্স যুক্ত হবে।`,
+      wallet_balance: doctor.walletBalance,
+      transaction,
     });
   } catch (error: any) {
     console.error('Wallet recharge error:', error);

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 
@@ -67,12 +68,18 @@ export async function POST(request: Request) {
       const division = await db.division.create({
         data: { nameEn, nameBn, slug },
       });
+      revalidateTag('districts');
+      revalidateTag('hospitals');
+      revalidatePath('/districts');
       return NextResponse.json({ success: true, division });
     } else if (type === 'DISTRICT') {
       if (!divisionId) return NextResponse.json({ error: 'Division ID required for District' }, { status: 400 });
       const district = await db.district.create({
         data: { divisionId, nameEn, nameBn, slug },
       });
+      revalidateTag('districts');
+      revalidateTag('hospitals');
+      revalidatePath('/districts');
       return NextResponse.json({ success: true, district });
     }
 

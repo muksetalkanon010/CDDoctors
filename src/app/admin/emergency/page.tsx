@@ -248,7 +248,7 @@ export default function AdminEmergencyPage() {
 
         <div className="flex items-center gap-3 shrink-0">
           <a
-            href="/emergency"
+            href="/ambulance"
             target="_blank"
             rel="noopener noreferrer"
             className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs px-4 py-3 rounded-2xl transition-all flex items-center gap-1.5"

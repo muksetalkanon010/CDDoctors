@@ -64,6 +64,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'ডাক্তার পাওয়া যায়নি।' }, { status: 404 });
     }
 
+    const isSuper = Boolean(userSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(userSession.role));
+    const resolvedHospitalId = hospitalId || doctor.hospitalId || null;
+    const isDoctorOwner = Boolean(doctorSessionId && doctorSessionId === doctorId);
+    const isHospitalMatch = Boolean(
+      userSession &&
+        ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role) &&
+        resolvedHospitalId &&
+        userSession.hospitalId === resolvedHospitalId
+    );
+    if (!isSuper && !isDoctorOwner && !isHospitalMatch) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const dateObj = new Date(todayDate);
     const dayOfWeek = dateObj.getDay();
     const schedule = doctor.schedules.find((s) => s.dayOfWeek === dayOfWeek) || doctor.schedules[0];

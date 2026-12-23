@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { getDoctorSessionId } from '@/lib/auth';
 
@@ -22,15 +23,29 @@ export async function GET(request: Request) {
             name: true,
             slug: true,
             phone: true,
-            logoUrl: true,
             address: true,
+            updatedAt: true,
           },
         },
       },
       orderBy: [{ chamberName: 'asc' }, { dayOfWeek: 'asc' }],
     });
 
-    return NextResponse.json({ success: true, schedules });
+    const formatted = schedules.map((s) => ({
+      ...s,
+      hospital: s.hospital
+        ? {
+            id: s.hospital.id,
+            name: s.hospital.name,
+            slug: s.hospital.slug,
+            phone: s.hospital.phone,
+            address: s.hospital.address,
+            logoUrl: `/api/media/image?type=hospital-logo&id=${encodeURIComponent(s.hospital.id)}&v=${s.hospital.updatedAt ? new Date(s.hospital.updatedAt).getTime() : 1}`,
+          }
+        : null,
+    }));
+
+    return NextResponse.json({ success: true, schedules: formatted });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -156,6 +171,13 @@ export async function POST(request: Request) {
       ? `${targetChamberName}-এ চেম্বারের অনুরোধ পাঠানো হয়েছে। হাসপাতাল কর্তৃপক্ষ অনুমোদন করলে এটি আপনার প্রোফাইলে লাইভ হবে।`
       : `${createdSchedules.length} টি চেম্বার শিডিউল সফলভাবে যুক্ত হয়েছে।`;
 
+    revalidateTag('doctors');
+    revalidateTag('home');
+    revalidateTag('hospitals');
+    revalidatePath('/doctors');
+    revalidatePath(`/doctors/${doctorId}`);
+    revalidatePath('/telemedicine');
+
     return NextResponse.json({
       success: true,
       message,
@@ -184,6 +206,12 @@ export async function DELETE(request: Request) {
       await db.doctorSchedule.delete({
         where: { id: scheduleId, doctorId },
       });
+      revalidateTag('doctors');
+      revalidateTag('home');
+      revalidateTag('hospitals');
+      revalidatePath('/doctors');
+      revalidatePath(`/doctors/${doctorId}`);
+      revalidatePath('/telemedicine');
       return NextResponse.json({ success: true, message: 'শিডিউল মুছে ফেলা হয়েছে।' });
     }
 
@@ -191,6 +219,12 @@ export async function DELETE(request: Request) {
       await db.doctorSchedule.deleteMany({
         where: { doctorId, chamberName },
       });
+      revalidateTag('doctors');
+      revalidateTag('home');
+      revalidateTag('hospitals');
+      revalidatePath('/doctors');
+      revalidatePath(`/doctors/${doctorId}`);
+      revalidatePath('/telemedicine');
       return NextResponse.json({ success: true, message: `"${chamberName}" চেম্বারের সকল শিডিউল মুছে ফেলা হয়েছে।` });
     }
 

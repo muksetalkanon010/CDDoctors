@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -120,6 +120,7 @@ export default function HospitalsClientView({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const hasAutoSelectedDistrictRef = useRef(false);
 
   // Sync SSR prop updates
   useEffect(() => {
@@ -176,13 +177,19 @@ export default function HospitalsClientView({
       .then((data) => {
         if (data.user) {
           setIsLoggedIn(true);
-          // Only auto-select user's district if hospitals actually exist in that district
-          if (!initialUserDistrict && data.user.district && hospitalsList.length > 0) {
+          // Only auto-select user's district once if hospitals actually exist in that district
+          if (
+            !hasAutoSelectedDistrictRef.current &&
+            !initialUserDistrict &&
+            data.user.district &&
+            hospitalsList.length > 0
+          ) {
             const keys = getDistrictKeywords(data.user.district);
             const hasMatch = hospitalsList.some((h) => {
               const hay = `${normText(h.district?.nameBn)} ${normText(h.district?.nameEn)} ${normText(h.address)} ${normText(h.name)}`;
               return keys.some((k) => k && hay.includes(k));
             });
+            hasAutoSelectedDistrictRef.current = true;
             if (hasMatch) {
               setSelectedDistrict(data.user.district);
               setSelectedDivision(getDivisionByDistrict(data.user.district));
@@ -315,12 +322,12 @@ export default function HospitalsClientView({
 
   // Aggregate stats
   const totalDoctorsCount = useMemo(() => {
-    return initialHospitals.reduce((acc, h) => acc + (h._count.doctors || 0), 0);
-  }, [initialHospitals]);
+    return hospitalsList.reduce((acc, h) => acc + (h._count.doctors || 0), 0);
+  }, [hospitalsList]);
 
   const featuredHospitals = useMemo(() => {
-    return initialHospitals.filter((h) => h.isFeatured);
-  }, [initialHospitals]);
+    return hospitalsList.filter((h) => h.isFeatured);
+  }, [hospitalsList]);
 
   const activeFilterCount =
     (searchQuery ? 1 : 0) +

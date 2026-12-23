@@ -82,15 +82,7 @@ export async function POST(req: Request) {
           category: category || 'OTHER',
           notes: notes || null,
         },
-      }).catch(() => ({
-        id: `local-rep-${Date.now()}`,
-        patientName,
-        testName,
-        diagnosticCenter,
-        reportDate,
-        fileUrl,
-        category,
-      }));
+      });
 
       return NextResponse.json({
         success: true,
@@ -112,15 +104,7 @@ export async function POST(req: Request) {
         medicinesJson: JSON.stringify(medicines || []),
         notes: notes || null,
       },
-    }).catch(() => ({
-      id: `local-rx-${Date.now()}`,
-      patientName,
-      doctorName,
-      hospitalName,
-      consultationDate,
-      diagnosis,
-      medicines,
-    }));
+    });
 
     return NextResponse.json({
       success: true,

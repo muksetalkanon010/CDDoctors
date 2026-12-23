@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { getDonorCooldownInfo } from '@/lib/bloodDonorCooldown';
+import { getDistrictKeywords, expandBengaliUnicodeVariants } from '@/lib/textNormalize';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -35,16 +36,14 @@ export async function GET(request: Request) {
       }
 
       if (district && district !== 'All' && district !== 'সকল জেলা') {
-        const cleanD = district.replace(' জেলা', '').trim();
-        whereClause.OR = [
-          { address: { contains: cleanD } },
-          { area: { contains: cleanD } },
-          ...(cleanD === 'চুয়াডাঙ্গা' ? [
-            { address: { contains: 'Chuadanga' } },
-            { area: { contains: 'Chuadanga' } },
-            { address: { contains: 'chuadanga' } }
-          ] : [])
-        ];
+        const keywords = expandBengaliUnicodeVariants(getDistrictKeywords(district));
+        const orConds = keywords.flatMap((kw) => [
+          { address: { contains: kw, mode: 'insensitive' as const } },
+          { area: { contains: kw, mode: 'insensitive' as const } },
+        ]);
+        if (orConds.length > 0) {
+          whereClause.OR = orConds;
+        }
       }
 
       if (q && q.trim() !== '') {

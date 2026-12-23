@@ -42,15 +42,23 @@ export async function POST(request: Request) {
       );
     }
 
-    // Atomic transaction: Deduct wallet balance + create withdrawal request + record debit transaction
-    const [updatedDoctor, withdrawal, transaction] = await db.$transaction([
-      db.doctor.update({
+    // Atomic conditional transaction prevents double-withdrawal race conditions
+    const result = await db.$transaction(async (tx) => {
+      const debited = await tx.doctor.updateMany({
+        where: { id: doctorId, walletBalance: { gte: withdrawAmount } },
+        data: { walletBalance: { decrement: withdrawAmount } },
+      });
+
+      if (debited.count === 0) {
+        return null;
+      }
+
+      const updatedDoctor = await tx.doctor.findUnique({
         where: { id: doctorId },
-        data: {
-          walletBalance: { decrement: withdrawAmount },
-        },
-      }),
-      db.withdrawalRequest.create({
+        select: { walletBalance: true },
+      });
+
+      const withdrawal = await tx.withdrawalRequest.create({
         data: {
           doctorId: doctorId,
           amount: withdrawAmount,
@@ -61,8 +69,9 @@ export async function POST(request: Request) {
           branchName: branchName || null,
           status: 'PENDING',
         },
-      }),
-      db.walletTransaction.create({
+      });
+
+      const transaction = await tx.walletTransaction.create({
         data: {
           doctorId: doctorId,
           amount: withdrawAmount,
@@ -71,13 +80,27 @@ export async function POST(request: Request) {
           notes: `${method} (${accountNumber}) উইথড্রল রিকোয়েস্ট সাবমিট`,
           status: 'PENDING',
         },
-      }),
-    ]);
+      });
+
+      return { updatedDoctor, withdrawal, transaction };
+    });
+
+    if (!result) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `আপনার ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই। বর্তমান ব্যালেন্স: ৳${doctor.walletBalance}`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const { updatedDoctor, withdrawal, transaction } = result;
 
     return NextResponse.json({
       success: true,
       message: `আপনার ৳${withdrawAmount} টাকার উইথড্রল রিকোয়েস্ট সফলভাবে জমা হয়েছে। ২৪ ঘণ্টার মধ্যে আপনার ${method} নম্বরে টাকা পৌঁছে যাবে।`,
-      wallet_balance: updatedDoctor.walletBalance,
+      wallet_balance: updatedDoctor?.walletBalance ?? 0,
       withdrawal: withdrawal,
       transaction: transaction,
     });

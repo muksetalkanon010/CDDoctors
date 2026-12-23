@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
     await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN']);
-    const doctor = await db.doctor.findUnique({
+    const rawDoctor = await db.doctor.findUnique({
       where: { id: params.id },
       include: {
         hospital: { select: { id: true, name: true, phone: true } },
@@ -17,13 +17,15 @@ export async function GET(request: Request, { params }: { params: { id: string }
       },
     });
 
-    if (!doctor) {
+    if (!rawDoctor) {
       return NextResponse.json({ error: 'Doctor not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, doctor });
+    const { passwordHash: _omit, ...safeDoctor } = rawDoctor;
+    return NextResponse.json({ success: true, doctor: safeDoctor }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Server error' }, { status: 500 });
+    const status = error?.message === 'UNAUTHORIZED' ? 401 : error?.message === 'FORBIDDEN' ? 403 : 500;
+    return NextResponse.json({ error: error.message || 'Server error' }, { status });
   }
 }
 
@@ -234,10 +236,12 @@ export async function PUT(request: Request, { params }: { params: { id: string }
     revalidatePath('/hospitals');
     revalidatePath('/districts');
 
-    return NextResponse.json({ success: true, doctor });
+    const { passwordHash: _omit, ...safeUpdatedDoctor } = doctor;
+    return NextResponse.json({ success: true, doctor: safeUpdatedDoctor }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error: any) {
+    const status = error?.message === 'UNAUTHORIZED' ? 401 : error?.message === 'FORBIDDEN' ? 403 : 500;
     console.error('Error updating doctor:', error);
-    return NextResponse.json({ error: error.message || 'Server error while updating doctor.' }, { status: 500 });
+    return NextResponse.json({ error: error.message || 'Server error while updating doctor.' }, { status });
   }
 }
 

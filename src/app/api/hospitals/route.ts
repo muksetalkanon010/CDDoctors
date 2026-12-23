@@ -33,10 +33,30 @@ export async function GET(request: Request) {
           departments: true,
           doctors: {
             where: { status: 'ACTIVE' },
-            include: {
-              department: true,
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              specialization: true,
+              degrees: true,
+              consultationFee: true,
+              chamberRoom: true,
+              phone: true,
+              department: { select: { id: true, nameEn: true, nameBn: true } },
               schedules: {
+                where: { approvalStatus: 'APPROVED' },
                 orderBy: { dayOfWeek: 'asc' },
+                select: {
+                  id: true,
+                  dayOfWeek: true,
+                  startTime: true,
+                  endTime: true,
+                  chamberName: true,
+                  chamberAddress: true,
+                  roomNumber: true,
+                  consultationFee: true,
+                  isTelemedicine: true,
+                },
               },
             },
             orderBy: { experienceYears: 'desc' },
@@ -78,8 +98,8 @@ export async function GET(request: Request) {
             googleMapUrl: hospital.googleMapUrl,
             establishedYear: hospital.establishedYear,
             description: hospital.description,
-            logoUrl: hospital.logoUrl,
-            coverUrl: hospital.coverUrl,
+            logoUrl: `/api/media/image?type=hospital-logo&id=${encodeURIComponent(hospital.id)}&v=${hospital.updatedAt ? new Date(hospital.updatedAt).getTime() : 1}`,
+            coverUrl: `/api/media/image?type=hospital-cover&id=${encodeURIComponent(hospital.id)}&v=${hospital.updatedAt ? new Date(hospital.updatedAt).getTime() : 1}`,
             licenseNumber: hospital.licenseNumber,
             facilities: hospital.facilities.map((f) => f.facilityName),
             departments: hospital.departments.map((d) => ({

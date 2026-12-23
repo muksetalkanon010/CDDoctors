@@ -73,16 +73,23 @@ export async function POST(request: Request) {
       ? (doctor.hospital?.district?.nameBn || doctor.chamberAddress || 'স্থানীয় জেলা')
       : 'সমগ্র বাংলাদেশ (৬৪ জেলা)';
 
-    // Atomic transaction: Deduct wallet + record transaction + create campaign
-    const [updatedDoctor, transaction, campaign] = await db.$transaction([
-      db.doctor.update({
-        where: { id: doctorId },
+    // Atomic conditional transaction prevents double-spend race conditions
+    const result = await db.$transaction(async (tx) => {
+      const debited = await tx.doctor.updateMany({
+        where: { id: doctorId, walletBalance: { gte: selectedBoost.price } },
         data: {
           walletBalance: { decrement: selectedBoost.price },
           remainingBoostDays: { increment: selectedBoost.durationDays },
         },
-      }),
-      db.walletTransaction.create({
+      });
+      if (debited.count === 0) return null;
+
+      const updatedDoctor = await tx.doctor.findUnique({
+        where: { id: doctorId },
+        select: { walletBalance: true },
+      });
+
+      const transaction = await tx.walletTransaction.create({
         data: {
           doctorId: doctorId,
           amount: selectedBoost.price,
@@ -91,8 +98,9 @@ export async function POST(request: Request) {
           notes: `${selectedBoost.labelBn} (৳${selectedBoost.price}) — টার্গেট: ${targetLocation}`,
           status: 'COMPLETED',
         },
-      }),
-      db.doctorCampaign.create({
+      });
+
+      const campaign = await tx.doctorCampaign.create({
         data: {
           doctorId: doctorId,
           packageName: boostKey,
@@ -105,8 +113,24 @@ export async function POST(request: Request) {
           reach: selectedBoost.targetType === 'LOCAL' ? Math.floor(3200 + Math.random() * 1800) : Math.floor(7500 + Math.random() * 3500),
           clicks: Math.floor(45 + Math.random() * 80),
         },
-      }),
-    ]);
+      });
+
+      return { updatedDoctor, transaction, campaign };
+    });
+
+    if (!result) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'আপনার ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই।',
+          current_balance: doctor.walletBalance,
+          required_amount: selectedBoost.price,
+        },
+        { status: 402 }
+      );
+    }
+
+    const { updatedDoctor, transaction, campaign } = result;
 
     // Optional webhook trigger to n8n if configured in environment
     const n8nWebhookUrl = process.env.N8N_DOCTOR_BOOST_WEBHOOK_URL;
@@ -135,7 +159,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       message: `অভিনন্দন! আপনার ${selectedBoost.labelBn} সফলভাবে শুরু হয়েছে। আগামী ২৪ ঘণ্টা এটি সক্রিয় থাকবে।`,
-      wallet_balance: updatedDoctor.walletBalance,
+      wallet_balance: updatedDoctor?.walletBalance ?? 0,
       transaction: transaction,
       campaign: campaign,
     });

@@ -182,6 +182,7 @@ export default function DoctorsClientView({
     initialUserDistrict || 'সব শহর'
   );
   const [isFilterOpen, setIsFilterOpen] = useState(true);
+  const hasAutoSelectedDistrictRef = React.useRef(false);
 
   React.useEffect(() => {
     if (initialDoctors && initialDoctors.length > 0) {
@@ -203,13 +204,14 @@ export default function DoctorsClientView({
     }
   }, [initialDoctors.length]);
 
-  // Only auto-select user's district if doctors actually exist in that district
+  // Only auto-select user's district once if doctors actually exist in that district
   React.useEffect(() => {
-    if (!initialUserDistrict) {
+    if (!initialUserDistrict && !hasAutoSelectedDistrictRef.current && doctorsList.length > 0) {
       fetch('/api/auth/me', { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
-          if (data.user?.district && doctorsList.length > 0) {
+          if (hasAutoSelectedDistrictRef.current) return;
+          if (data.user?.district) {
             const keys = getDistrictKeywords(data.user.district);
             const hasMatch = doctorsList.some((doc) => {
               const hay = [
@@ -223,6 +225,7 @@ export default function DoctorsClientView({
               ].map(normText).join(' ');
               return keys.some((k) => k && hay.includes(k));
             });
+            hasAutoSelectedDistrictRef.current = true;
             if (hasMatch) {
               setSelectedDistrict(data.user.district);
               setSelectedDivision(getDivisionByDistrict(data.user.district));
@@ -513,7 +516,11 @@ export default function DoctorsClientView({
                 <DoctorCardItem
                   key={doc.id}
                   doc={doc}
-                  filteredDistrict={selectedDistrict !== 'সকল জেলা' ? selectedDistrict : undefined}
+                  filteredDistrict={
+                    selectedDistrict !== 'সকল জেলা' && selectedDistrict !== 'সব শহর'
+                      ? selectedDistrict
+                      : undefined
+                  }
                   ALL_WEEK_DAYS={ALL_WEEK_DAYS}
                   availableDayNamesSet={availableDayNamesSet}
                 />

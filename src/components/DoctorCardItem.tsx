@@ -641,14 +641,20 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
                         )}
                       </div>
 
-                      <a
-                        href={`tel:${ch.phone || doc.phone || '+88076162588'}`}
-                        className="btn-nuvica-primary text-xs font-bold py-2.5 px-4 rounded-xl shadow-xs flex items-center gap-2 shrink-0 cursor-pointer"
-                        title={`সিরিয়ালের জন্য কল করুন: ${ch.phone || doc.phone || ''}`}
-                      >
-                        <PhoneCall className="w-3.5 h-3.5 text-sky-300" />
-                        <span>সিরিয়ালে কল দিন</span>
-                      </a>
+                      {(() => {
+                        const dialPhone = (ch.phone || doc.phone || '').trim();
+                        if (!dialPhone) return null;
+                        return (
+                          <a
+                            href={`tel:${dialPhone.replace(/[^\d+]/g, '')}`}
+                            className="btn-nuvica-primary text-xs font-bold py-2.5 px-4 rounded-xl shadow-xs flex items-center gap-2 shrink-0 cursor-pointer"
+                            title={`সিরিয়ালের জন্য কল করুন: ${dialPhone}`}
+                          >
+                            <PhoneCall className="w-3.5 h-3.5 text-sky-300" />
+                            <span>সিরিয়ালে কল দিন</span>
+                          </a>
+                        );
+                      })()}
                     </div>
 
                   </div>
@@ -758,14 +764,20 @@ export default function DoctorCardItem({ doc, filteredDistrict, customLeftButton
               </div>
 
               {/* Telemedicine Direct Call Button */}
-              <a
-                href={`tel:${doc.phone || doc.hospital?.phone || '+88076162588'}`}
-                className="w-full btn-nuvica-primary text-xs sm:text-sm font-bold !py-3 justify-center rounded-2xl shadow-xs cursor-pointer flex items-center gap-2"
-                title="টেলিমেডিসিন সিরিয়ালের জন্য সরাসরি কল করুন"
-              >
-                <PhoneCall className="w-4 h-4 text-sky-300 shrink-0" />
-                <span>টেলিমেডিসিন সিরিয়ালে কল দিন</span>
-              </a>
+              {(() => {
+                const telePhone = (doc.phone || doc.hospital?.phone || '').trim();
+                if (!telePhone) return null;
+                return (
+                  <a
+                    href={`tel:${telePhone.replace(/[^\d+]/g, '')}`}
+                    className="w-full btn-nuvica-primary text-xs sm:text-sm font-bold !py-3 justify-center rounded-2xl shadow-xs cursor-pointer flex items-center gap-2"
+                    title="টেলিমেডিসিন সিরিয়ালের জন্য সরাসরি কল করুন"
+                  >
+                    <PhoneCall className="w-4 h-4 text-sky-300 shrink-0" />
+                    <span>টেলিমেডিসিন সিরিয়ালে কল দিন</span>
+                  </a>
+                );
+              })()}
 
             </div>
 

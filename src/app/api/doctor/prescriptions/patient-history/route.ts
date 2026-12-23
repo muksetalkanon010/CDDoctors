@@ -39,15 +39,27 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
       take: 10,
       include: {
-        doctor: true,
+        doctor: {
+          select: {
+            id: true,
+            name: true,
+            degrees: true,
+            specialization: true,
+            bmdcNumber: true,
+            chamberRoom: true,
+          },
+        },
       }
     });
 
-    return NextResponse.json({
-      success: true,
-      prescriptions,
-      total: prescriptions.length,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        prescriptions,
+        total: prescriptions.length,
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   } catch (error: any) {
     console.error('Error fetching patient history:', error);
     return NextResponse.json({ error: error?.message || 'সার্ভার এরর' }, { status: 500 });

@@ -433,9 +433,11 @@ export default function AdminDoctorsPage() {
                       <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                       <span className="truncate font-medium">{daysList}</span>
                     </span>
-                    <span className="font-bold text-sky-700 shrink-0">
-                      ৳{doc.consultationFee}
-                    </span>
+                    {doc.consultationFee !== null && doc.consultationFee !== undefined ? (
+                      <span className="font-bold text-sky-700 shrink-0">
+                        ৳{doc.consultationFee}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
 

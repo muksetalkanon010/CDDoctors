@@ -51,3 +51,23 @@ export function getDivisionKeywords(divLabel: string): string[] {
   }
   return [nDiv];
 }
+
+/**
+ * Expand keywords into both precomposed (য়/ড়/ঢ়) and decomposed (য+়/ড+়/ঢ+়)
+ * Unicode forms so SQL ILIKE/contains matches rows typed with either keyboard layout.
+ */
+export function expandBengaliUnicodeVariants(keywords: string[]): string[] {
+  const out = new Set<string>();
+  for (const kw of keywords) {
+    if (!kw) continue;
+    const pre = normText(kw);
+    const dec = pre
+      .replace(/\u09DF/g, '\u09AF\u09BC')
+      .replace(/\u09DC/g, '\u09A1\u09BC')
+      .replace(/\u09DD/g, '\u09A2\u09BC');
+    out.add(kw.trim());
+    out.add(pre);
+    out.add(dec);
+  }
+  return Array.from(out).filter(Boolean);
+}

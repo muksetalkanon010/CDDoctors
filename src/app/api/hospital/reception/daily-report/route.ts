@@ -50,7 +50,13 @@ export async function GET(request: Request) {
 
     const doctors = await db.doctor.findMany({
       where: { hospitalId: hospital.id, status: 'ACTIVE' },
-      include: {
+      select: {
+        id: true,
+        name: true,
+        degrees: true,
+        specialization: true,
+        chamberRoom: true,
+        consultationFee: true,
         department: { select: { nameBn: true, nameEn: true } },
       },
       orderBy: { name: 'asc' },

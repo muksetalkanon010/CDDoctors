@@ -157,16 +157,12 @@ export default function DoctorPostCommentsBox({
         }),
       });
 
-      const newReplyItem: CommentItem = {
-        id: `reply-${Date.now()}`,
-        postId,
-        userName: 'You',
-        userAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-        content: replyText.trim(),
-        likesCount: 0,
-        dislikesCount: 0,
-        createdAt: new Date().toISOString(),
-      };
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.comment) {
+        return;
+      }
+
+      const newReplyItem: CommentItem = data.comment;
 
       setComments((prev) =>
         prev.map((c) => {
@@ -228,12 +224,20 @@ export default function DoctorPostCommentsBox({
     );
 
     // Call API in background
+    const reactionAction =
+      next === 'LIKED'
+        ? 'LIKE'
+        : next === 'DISLIKED'
+        ? 'DISLIKE'
+        : current === 'DISLIKED'
+        ? 'UNDISLIKE'
+        : 'UNLIKE';
     fetch('/api/doctor/posts/comments', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         commentId,
-        action: next === 'LIKED' ? 'LIKE' : next === 'DISLIKED' ? 'DISLIKE' : 'UNLIKE',
+        action: reactionAction,
       }),
     }).catch(() => {});
   };

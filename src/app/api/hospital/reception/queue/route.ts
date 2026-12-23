@@ -252,6 +252,30 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'কোনো সক্রিয় হাসপাতাল পাওয়া যায়নি।' }, { status: 404 });
     }
 
+    // Strict authorization when not using a paired TV deviceToken
+    if (!deviceToken) {
+      const doctorSessionId = getDoctorSessionId();
+      const userSession = doctorSessionId ? null : await getSession().catch(() => null);
+      const isSuper = Boolean(
+        userSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(userSession.role)
+      );
+      const isHospitalMatch = Boolean(
+        userSession &&
+          ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role) &&
+          userSession.hospitalId === hospital.id
+      );
+      const isAffiliatedDoctor = Boolean(
+        doctorSessionId && doctors.some((d) => d.id === doctorSessionId)
+      );
+
+      if (!isSuper && !isHospitalMatch && !isAffiliatedDoctor) {
+        return NextResponse.json(
+          { success: false, error: 'Unauthorized' },
+          { status: userSession || doctorSessionId ? 403 : 401, headers: { 'Cache-Control': 'private, no-store' } }
+        );
+      }
+    }
+
     // Group appointments by doctor
     const apptMap: Record<string, any[]> = {};
     for (const appt of appointments) {
@@ -371,31 +395,34 @@ export async function GET(request: Request) {
       brandTickers = [];
     }
 
-    return NextResponse.json({
-      success: true,
-      hospital: {
-        id: hospital.id,
-        name: hospital.name,
-        slug: hospital.slug,
-        address: hospital.address,
-        phone: hospital.phone,
-        noticeText: hospital.noticeText || '',
-        description: hospital.description || '',
+    return NextResponse.json(
+      {
+        success: true,
+        hospital: {
+          id: hospital.id,
+          name: hospital.name,
+          slug: hospital.slug,
+          address: hospital.address,
+          phone: hospital.phone,
+          noticeText: hospital.noticeText || '',
+          description: hospital.description || '',
+        },
+        brandTickers,
+        tvScreen: tvScreenInfo,
+        date,
+        overallStats: {
+          totalToday,
+          waitingToday,
+          callingToday,
+          inConsultationToday,
+          completedToday,
+          totalRevenueToday,
+          totalDoctors: doctors.length,
+        },
+        doctors: doctorQueues,
       },
-      brandTickers,
-      tvScreen: tvScreenInfo,
-      date,
-      overallStats: {
-        totalToday,
-        waitingToday,
-        callingToday,
-        inConsultationToday,
-        completedToday,
-        totalRevenueToday,
-        totalDoctors: doctors.length,
-      },
-      doctors: doctorQueues,
-    });
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   } catch (error: any) {
     console.error('Hospital reception queue error:', error);
     return NextResponse.json({ success: false, error: error.message || 'সার্ভার ত্রুটি হয়েছে।' }, { status: 500 });
@@ -490,6 +517,28 @@ export async function POST(request: Request) {
     }
 
     const targetHospitalId = hospitalId || doctor.hospitalId;
+
+    const isSuper = Boolean(userSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(userSession.role));
+    let isHospitalMatch = Boolean(
+      userSession &&
+        ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role) &&
+        targetHospitalId &&
+        userSession.hospitalId === targetHospitalId
+    );
+    if (
+      !isSuper &&
+      !isHospitalMatch &&
+      userSession &&
+      ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role) &&
+      !targetHospitalId &&
+      userSession.hospitalId
+    ) {
+      isHospitalMatch = doctor.schedules.some((s) => s.hospitalId === userSession.hospitalId);
+    }
+    const isDoctorOwner = Boolean(doctorSessionId && doctorSessionId === doctorId);
+    if (!isSuper && !isHospitalMatch && !isDoctorOwner) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
 
     const dateObj = new Date(date);
     const dayOfWeek = dateObj.getDay();
@@ -617,17 +666,49 @@ export async function PATCH(request: Request) {
       dataToUpdate.status = 'CONFIRMED';
     }
 
+    const target = await db.appointment.findUnique({
+      where: { id: appointmentId },
+      select: { id: true, doctorId: true, hospitalId: true, appointmentDate: true },
+    });
+
+    if (!target) {
+      return NextResponse.json({ success: false, error: 'অ্যাপয়েন্টমেন্ট পাওয়া যায়নি।' }, { status: 404 });
+    }
+
+    const isSuper = Boolean(userSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(userSession.role));
+    let isHospitalMatch = Boolean(
+      userSession &&
+        ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role) &&
+        target.hospitalId &&
+        userSession.hospitalId === target.hospitalId
+    );
+    if (
+      !isSuper &&
+      !isHospitalMatch &&
+      userSession &&
+      ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role) &&
+      !target.hospitalId &&
+      userSession.hospitalId
+    ) {
+      const affiliated = await db.doctor.findFirst({
+        where: {
+          id: target.doctorId,
+          OR: [
+            { hospitalId: userSession.hospitalId },
+            { schedules: { some: { hospitalId: userSession.hospitalId, approvalStatus: 'APPROVED' } } },
+          ],
+        },
+        select: { id: true },
+      });
+      isHospitalMatch = Boolean(affiliated);
+    }
+    const isDoctorOwner = Boolean(doctorSessionId && target.doctorId === doctorSessionId);
+    if (!isSuper && !isHospitalMatch && !isDoctorOwner) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
     let updated: any;
     if (queueStatus === 'CALLING') {
-      const target = await db.appointment.findUnique({
-        where: { id: appointmentId },
-        select: { id: true, doctorId: true, appointmentDate: true },
-      });
-
-      if (!target) {
-        return NextResponse.json({ success: false, error: 'অ্যাপয়েন্টমেন্ট পাওয়া যায়নি।' }, { status: 404 });
-      }
-
       const [, updatedAppt] = await db.$transaction([
         db.appointment.updateMany({
           where: {

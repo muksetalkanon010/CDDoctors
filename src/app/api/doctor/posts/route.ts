@@ -5,7 +5,7 @@ import { sendWebPushNotification } from '@/lib/webPush';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-import { getSession } from '@/lib/auth';
+import { getSession, getDoctorSessionId } from '@/lib/auth';
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
 
@@ -16,30 +16,9 @@ function extractYouTubeId(url: string): string | null {
   return match && match[1] ? match[1] : null;
 }
 
-async function ensureTables() {
-  try {
-    await db.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "DoctorPostComment" (
-        "id" TEXT NOT NULL PRIMARY KEY,
-        "postId" TEXT NOT NULL,
-        "userId" TEXT,
-        "userName" TEXT NOT NULL DEFAULT 'User',
-        "userAvatar" TEXT,
-        "content" TEXT NOT NULL,
-        "likesCount" INTEGER NOT NULL DEFAULT 0,
-        "dislikesCount" INTEGER NOT NULL DEFAULT 0,
-        "parentId" TEXT,
-        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-  } catch (e) {}
-}
-
 // 1. GET: Fetch posts for a doctor
 export async function GET(request: Request) {
   try {
-    await ensureTables();
     const { searchParams } = new URL(request.url);
     const doctorId = searchParams.get('doctorId');
 
@@ -55,7 +34,7 @@ export async function GET(request: Request) {
         id: true,
         name: true,
         slug: true,
-        photoUrl: true,
+        createdAt: true,
         specialization: true,
         degrees: true,
         followersCount: true,
@@ -66,7 +45,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'Doctor not found' }, { status: 404 });
     }
 
-    let posts = await db.doctorPost.findMany({
+    const posts = await db.doctorPost.findMany({
       where: {
         doctorId: doctor.id,
         isPublished: true,
@@ -76,28 +55,27 @@ export async function GET(request: Request) {
 
     const formattedPosts = await Promise.all(
       posts.map(async (p: any) => {
-        try {
-          const countRes: any[] = await db.$queryRawUnsafe(`
-            SELECT COUNT(*) as total FROM "DoctorPostComment"
-            WHERE "postId" = '${p.id}'
-          `);
-          const realCommentsCount = Number(countRes?.[0]?.total || 0);
-          return {
-            ...p,
-            helpfulCount: p.helpfulCount || 0,
-            sharesCount: realCommentsCount,
-            commentsCount: realCommentsCount,
-          };
-        } catch {
-          return {
-            ...p,
-            helpfulCount: p.helpfulCount || 0,
-            sharesCount: 0,
-            commentsCount: 0,
-          };
-        }
+        const realCommentsCount = await db.doctorPostComment
+          .count({ where: { postId: p.id } })
+          .catch(() => 0);
+        return {
+          ...p,
+          helpfulCount: p.helpfulCount || 0,
+          sharesCount: realCommentsCount,
+          commentsCount: realCommentsCount,
+        };
       })
     );
+
+    const safeDoctor = {
+      id: doctor.id,
+      name: doctor.name,
+      slug: doctor.slug,
+      photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(doctor.id)}&v=${doctor.createdAt ? new Date(doctor.createdAt).getTime() : 1}`,
+      specialization: doctor.specialization,
+      degrees: doctor.degrees,
+      followersCount: doctor.followersCount,
+    };
 
     const session = await getSession().catch(() => null);
     let isFollowing = false;
@@ -114,7 +92,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: true,
-        doctor,
+        doctor: safeDoctor,
         followersCount: doctor.followersCount ?? 0,
         isFollowing,
         posts: formattedPosts,
@@ -134,6 +112,15 @@ export async function GET(request: Request) {
 // 2. POST: Create a new health awareness post
 export async function POST(request: Request) {
   try {
+    const sessionDoctorId = getDoctorSessionId();
+    const adminSession = sessionDoctorId ? null : await getSession().catch(() => null);
+    const isAdmin = Boolean(
+      adminSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(adminSession.role)
+    );
+    if (!sessionDoctorId && !isAdmin) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { doctorId, content, mediaType = 'NONE', mediaUrl, videoTitle } = body;
 
@@ -148,10 +135,15 @@ export async function POST(request: Request) {
       where: {
         OR: [{ id: doctorId }, { slug: doctorId }],
       },
+      select: { id: true, name: true, slug: true },
     });
 
     if (!doctor) {
       return NextResponse.json({ success: false, error: 'ডাক্তার পাওয়া যায়নি।' }, { status: 404 });
+    }
+
+    if (sessionDoctorId !== doctor.id && !isAdmin) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
     let finalMediaType = mediaType;

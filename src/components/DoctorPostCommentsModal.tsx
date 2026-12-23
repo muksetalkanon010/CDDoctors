@@ -257,7 +257,7 @@ export default function DoctorPostCommentsModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           commentId,
-          type: nextState ? 'LIKE' : 'NONE',
+          action: nextState ? 'LIKE' : 'UNLIKE',
         }),
       });
     } catch (err) {

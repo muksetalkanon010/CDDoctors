@@ -204,6 +204,7 @@ export default function TelemedicineClientView() {
   const router = useRouter();
   const [doctors, setDoctors] = useState<TeleDoctor[]>([]);
   const [loading, setLoading] = useState(true);
+  const hasAutoSelectedDistrictRef = useRef(false);
 
   // Filter States (Exact match with Doctor Page)
   const [searchQuery, setSearchQuery] = useState('');
@@ -250,12 +251,15 @@ export default function TelemedicineClientView() {
     fetchDoctors();
   }, []);
 
-  // Only pre-select user district if telemedicine doctors actually exist there
+  // Only pre-select user district once if telemedicine doctors actually exist there
   useEffect(() => {
+    if (hasAutoSelectedDistrictRef.current || doctors.length === 0) return;
     fetch('/api/auth/me', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (data.user?.district && doctors.length > 0) {
+        if (hasAutoSelectedDistrictRef.current) return;
+        hasAutoSelectedDistrictRef.current = true;
+        if (data.user?.district) {
           const keys = getDistrictKeywords(data.user.district);
           const hasMatch = doctors.some((doc) => {
             const hay = [

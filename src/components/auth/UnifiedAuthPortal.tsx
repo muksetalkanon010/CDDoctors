@@ -121,14 +121,13 @@ export default function UnifiedAuthPortal({ initialRole = 'PATIENT' }: UnifiedAu
 
   // Fetch hospitals list for hospital counter tab
   useEffect(() => {
-    fetch('/api/hospital/reception/queue')
+    fetch('/api/hospitals?limit=100')
       .then((r) => r.json())
       .then((data) => {
-        if (data.hospitalsList) {
-          setHospitalsList(data.hospitalsList);
-          if (data.hospitalsList.length > 0) {
-            setSelectedHospitalId(data.hospitalsList[0].id);
-          }
+        const list = data.hospitals || data.hospitalsList || [];
+        if (Array.isArray(list) && list.length > 0) {
+          setHospitalsList(list);
+          setSelectedHospitalId(list[0].id);
         }
       })
       .catch(() => {});

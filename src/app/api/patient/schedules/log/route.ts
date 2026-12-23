@@ -40,14 +40,7 @@ export async function POST(req: Request) {
         status: status,
         takenAt: new Date(),
       },
-    }).catch(() => ({
-      id: `log-${Date.now()}`,
-      scheduleId,
-      date: today,
-      scheduledTime: scheduledTime || '08:30',
-      status,
-      takenAt: new Date().toISOString(),
-    }));
+    });
 
     return NextResponse.json({
       success: true,

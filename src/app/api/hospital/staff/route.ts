@@ -39,14 +39,30 @@ export async function GET(request: Request) {
             name: true,
             specialization: true,
             chamberRoom: true,
-            photoUrl: true,
+            createdAt: true,
           },
         },
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ success: true, staff: staffList });
+    const formatted = staffList.map((s) => ({
+      ...s,
+      doctor: s.doctor
+        ? {
+            id: s.doctor.id,
+            name: s.doctor.name,
+            specialization: s.doctor.specialization,
+            chamberRoom: s.doctor.chamberRoom,
+            photoUrl: `/api/media/image?type=doctor-photo&id=${encodeURIComponent(s.doctor.id)}&v=${s.doctor.createdAt ? new Date(s.doctor.createdAt).getTime() : 1}`,
+          }
+        : null,
+    }));
+
+    return NextResponse.json(
+      { success: true, staff: formatted },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   } catch (error: any) {
     console.error('Error fetching hospital staff:', error);
     return NextResponse.json({ success: false, error: 'Failed to fetch staff' }, { status: 500 });
@@ -101,7 +117,17 @@ export async function POST(request: Request) {
         notes: notes ? notes.trim() : null,
         isActive: true,
       },
-      include: {
+      select: {
+        id: true,
+        hospitalId: true,
+        name: true,
+        phone: true,
+        role: true,
+        doctorId: true,
+        notes: true,
+        isActive: true,
+        lastLoginAt: true,
+        createdAt: true,
         doctor: {
           select: {
             id: true,
@@ -113,7 +139,7 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json({ success: true, staff });
+    return NextResponse.json({ success: true, staff }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error: any) {
     console.error('Error creating hospital staff:', error);
     return NextResponse.json({ success: false, error: 'স্টাফ অ্যাকাউন্ট তৈরি করা যায়নি।' }, { status: 500 });
@@ -167,7 +193,17 @@ export async function PATCH(request: Request) {
     const updated = await db.hospitalStaff.update({
       where: { id: staffId },
       data: updateData,
-      include: {
+      select: {
+        id: true,
+        hospitalId: true,
+        name: true,
+        phone: true,
+        role: true,
+        doctorId: true,
+        notes: true,
+        isActive: true,
+        lastLoginAt: true,
+        createdAt: true,
         doctor: {
           select: {
             id: true,
@@ -179,7 +215,7 @@ export async function PATCH(request: Request) {
       },
     });
 
-    return NextResponse.json({ success: true, staff: updated });
+    return NextResponse.json({ success: true, staff: updated }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error: any) {
     console.error('Error updating hospital staff:', error);
     return NextResponse.json({ success: false, error: 'স্টাফ তথ্য আপডেট করা যায়নি।' }, { status: 500 });

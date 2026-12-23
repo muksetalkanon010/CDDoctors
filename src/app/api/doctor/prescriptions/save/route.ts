@@ -59,6 +59,20 @@ export async function POST(request: NextRequest) {
     let savedPrescription: any = null;
 
     if (existingId) {
+      const existingRx = await (db as any).prescription.findUnique({
+        where: { id: existingId },
+        select: { id: true, doctorId: true },
+      });
+      if (!existingRx) {
+        return NextResponse.json({ error: 'Prescription not found' }, { status: 404 });
+      }
+      if (
+        sessionDoctorId !== existingRx.doctorId &&
+        !(adminSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(adminSession.role))
+      ) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
       // Update existing prescription
       savedPrescription = await (db as any).prescription.update({
         where: { id: existingId },
@@ -82,7 +96,17 @@ export async function POST(request: NextRequest) {
         },
         include: {
           doctor: {
-            include: { hospital: true }
+            select: {
+              id: true,
+              name: true,
+              degrees: true,
+              specialization: true,
+              bmdcNumber: true,
+              chamberRoom: true,
+              chamberAddress: true,
+              phone: true,
+              hospital: { select: { id: true, name: true, address: true, phone: true } },
+            },
           },
           appointment: true,
         }
@@ -159,18 +183,28 @@ export async function POST(request: NextRequest) {
         },
         include: {
           doctor: {
-            include: { hospital: true }
+            select: {
+              id: true,
+              name: true,
+              degrees: true,
+              specialization: true,
+              bmdcNumber: true,
+              chamberRoom: true,
+              chamberAddress: true,
+              phone: true,
+              hospital: { select: { id: true, name: true, address: true, phone: true } },
+            },
           },
           appointment: true,
         }
       });
     }
 
-    // If appointment is linked, mark appointment as completed
+    // If appointment is linked, mark appointment as completed (ownership-checked)
     if (appointmentId) {
       try {
-        await (db as any).appointment.update({
-          where: { id: appointmentId },
+        await (db as any).appointment.updateMany({
+          where: { id: appointmentId, doctorId },
           data: {
             queueStatus: 'COMPLETED',
             status: 'COMPLETED',

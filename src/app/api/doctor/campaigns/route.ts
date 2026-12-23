@@ -54,6 +54,13 @@ export async function POST(request: Request) {
 
     let campaign = null;
     if (campaignId) {
+      const existing = await db.doctorCampaign.findFirst({
+        where: { id: campaignId, doctorId },
+        select: { id: true },
+      });
+      if (!existing) {
+        return NextResponse.json({ success: false, error: 'ক্যাম্পেইন পাওয়া যায়নি।' }, { status: 404 });
+      }
       campaign = await db.doctorCampaign.update({
         where: { id: campaignId },
         data: {

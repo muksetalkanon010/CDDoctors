@@ -57,16 +57,24 @@ export default function DoctorTelemedicineTab({
               const nextState = !isTelemedicineOnline;
               setIsTelemedicineOnline(nextState);
               try {
-                await fetch('/api/doctor/profile', {
+                const res = await fetch('/api/doctor/profile', {
                   method: 'PUT',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ isTelemedicineAvailable: nextState }),
                 });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                  setIsTelemedicineOnline(!nextState);
+                  showToast('error', data.error || 'স্ট্যাটাস আপডেট করা যায়নি');
+                  return;
+                }
                 showToast(
                   'success',
                   nextState ? 'অনলাইন চেম্বার সফলভাবে চালু করা হয়েছে' : 'অনলাইন চেম্বার সাময়িকভাবে বন্ধ করা হয়েছে'
                 );
+                fetchDoctorData();
               } catch {
+                setIsTelemedicineOnline(!nextState);
                 showToast('error', 'স্ট্যাটাস আপডেট করা যায়নি');
               }
             }}
@@ -93,11 +101,16 @@ export default function DoctorTelemedicineTab({
                   const newFee = prompt('নতুন টেলিমেডিসিন ভিজিট ফি (টাকায়) লিখুন:', String(teleFee));
                   if (newFee && !isNaN(Number(newFee))) {
                     try {
-                      await fetch('/api/doctor/profile', {
+                      const res = await fetch('/api/doctor/profile', {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ telemedicineFee: parseInt(newFee, 10) }),
                       });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok || !data.success) {
+                        showToast('error', data.error || 'ফি আপডেট করা যায়নি');
+                        return;
+                      }
                       showToast('success', 'ভিজিট ফি আপডেট হয়েছে');
                       fetchDoctorData();
                     } catch {

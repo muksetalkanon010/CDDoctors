@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN']);
+    await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN']);
 
     const users = await db.user.findMany({
       select: {

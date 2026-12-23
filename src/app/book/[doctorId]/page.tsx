@@ -85,7 +85,7 @@ export default function AppointmentBookingPage() {
     const formattedDate = today.toISOString().split('T')[0];
     setSelectedDate(formattedDate);
 
-    fetch('/api/auth/me')
+    fetch('/api/auth/me', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data.user) {

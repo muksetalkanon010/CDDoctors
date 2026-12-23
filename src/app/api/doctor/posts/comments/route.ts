@@ -1,88 +1,50 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession, getDoctorSessionId } from '@/lib/auth';
-import crypto from 'crypto';
 
-// Ensure table exists in SQLite
-let tableVerified = false;
-async function ensureTable() {
-  if (tableVerified) return;
-  try {
-    await db.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "DoctorPostComment" (
-        "id" TEXT NOT NULL PRIMARY KEY,
-        "postId" TEXT NOT NULL,
-        "userId" TEXT,
-        "userName" TEXT NOT NULL DEFAULT 'User',
-        "userAvatar" TEXT,
-        "content" TEXT NOT NULL,
-        "likesCount" INTEGER NOT NULL DEFAULT 0,
-        "dislikesCount" INTEGER NOT NULL DEFAULT 0,
-        "parentId" TEXT,
-        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-    tableVerified = true;
-  } catch (e) {
-    console.error('Error ensuring DoctorPostComment table:', e);
-  }
-}
+export const dynamic = 'force-dynamic';
 
-// 1. GET: Fetch comments for a post
+// 1. GET: Fetch comments for a post using parameterized Prisma queries
 export async function GET(request: Request) {
   try {
-    await ensureTable();
     const { searchParams } = new URL(request.url);
-    const postId = searchParams.get('postId');
+    const postId = searchParams.get('postId')?.trim();
     const sort = searchParams.get('sort') || 'newest'; // 'newest' | 'popular'
 
     if (!postId) {
       return NextResponse.json({ success: false, error: 'postId is required' }, { status: 400 });
     }
 
-    const orderSql =
+    const orderBy =
       sort === 'popular'
-        ? 'ORDER BY "likesCount" DESC, "createdAt" DESC'
-        : 'ORDER BY "createdAt" DESC';
+        ? [{ likesCount: 'desc' as const }, { createdAt: 'desc' as const }]
+        : [{ createdAt: 'desc' as const }];
 
-    // Fetch top-level comments
-    const topComments: any[] = await db.$queryRawUnsafe(`
-      SELECT * FROM "DoctorPostComment"
-      WHERE "postId" = '${postId}' AND "parentId" IS NULL
-      ${orderSql}
-    `);
-
-    // For each comment, fetch replies and count
-    const commentsWithReplies = await Promise.all(
-      topComments.map(async (c) => {
-        const replies: any[] = await db.$queryRawUnsafe(`
-          SELECT * FROM "DoctorPostComment"
-          WHERE "parentId" = '${c.id}'
-          ORDER BY "createdAt" ASC
-        `);
-        return {
-          ...c,
-          replies: replies || [],
-          _count: {
-            replies: replies.length,
+    const [topComments, totalCount] = await Promise.all([
+      db.doctorPostComment.findMany({
+        where: { postId, parentId: null },
+        orderBy,
+        include: {
+          replies: {
+            orderBy: { createdAt: 'asc' },
           },
-        };
-      })
+          _count: {
+            select: { replies: true },
+          },
+        },
+      }),
+      db.doctorPostComment.count({ where: { postId } }),
+    ]);
+
+    return NextResponse.json(
+      {
+        success: true,
+        count: totalCount,
+        comments: topComments,
+      },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
-
-    const countRes: any[] = await db.$queryRawUnsafe(`
-      SELECT COUNT(*) as total FROM "DoctorPostComment"
-      WHERE "postId" = '${postId}'
-    `);
-    const totalCount = Number(countRes?.[0]?.total || commentsWithReplies.length);
-
-    return NextResponse.json({
-      success: true,
-      count: totalCount,
-      comments: commentsWithReplies,
-    });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error fetching comments:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to fetch comments' },
@@ -94,21 +56,10 @@ export async function GET(request: Request) {
 // 2. POST: Create a new comment or reply
 export async function POST(request: Request) {
   try {
-    await ensureTable();
-    let body: any = {};
-    try {
-      body = await request.json();
-    } catch {
-      try {
-        const text = await request.text();
-        body = JSON.parse(text);
-      } catch {
-        body = {};
-      }
-    }
+    const body = await request.json().catch(() => ({}));
     const { postId, content, parentId } = body;
 
-    if (!postId || !content || !content.trim()) {
+    if (!postId || !content || !String(content).trim()) {
       return NextResponse.json(
         { success: false, error: 'Post ID and comment text are required.' },
         { status: 400 }
@@ -116,62 +67,63 @@ export async function POST(request: Request) {
     }
 
     let userName = 'Anonymous Patient';
-    let userAvatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80';
+    let userAvatar: string | null =
+      'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80';
     let userId: string | null = null;
 
-    const session = await getSession();
+    const session = await getSession().catch(() => null);
     const doctorSessionId = getDoctorSessionId();
 
     if (session?.userId) {
       userName = session.name || 'User';
-      userId = session.userId || null;
+      userId = session.userId;
     } else if (doctorSessionId) {
-      try {
-        const doc = await db.doctor.findUnique({
+      const doc = await db.doctor
+        .findUnique({
           where: { id: doctorSessionId },
-          select: { id: true, name: true, photoUrl: true },
-        });
-        if (doc) {
-          userName = doc.name;
-          userAvatar = doc.photoUrl || userAvatar;
-          userId = doc.id;
-        }
-      } catch (e) {}
+          select: { id: true, name: true, createdAt: true },
+        })
+        .catch(() => null);
+      if (doc) {
+        userName = doc.name;
+        userAvatar = `/api/media/image?type=doctor-photo&id=${encodeURIComponent(doc.id)}&v=${doc.createdAt ? new Date(doc.createdAt).getTime() : 1}`;
+        userId = doc.id;
+      }
     }
 
-    const commentId = crypto.randomUUID();
-    const cleanContent = content.trim();
+    const cleanPostId = String(postId).trim();
+    const cleanContent = String(content).trim();
+    const cleanParentId = parentId ? String(parentId).trim() : null;
 
-    await db.$executeRaw`
-      INSERT INTO "DoctorPostComment" ("id", "postId", "userId", "userName", "userAvatar", "content", "likesCount", "dislikesCount", "parentId", "createdAt", "updatedAt")
-      VALUES (${commentId}, ${postId}, ${userId || null}, ${userName}, ${userAvatar || null}, ${cleanContent}, 0, 0, ${parentId || null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-    `;
+    const created = await db.doctorPostComment.create({
+      data: {
+        postId: cleanPostId,
+        userId,
+        userName,
+        userAvatar,
+        content: cleanContent,
+        parentId: cleanParentId,
+        likesCount: 0,
+        dislikesCount: 0,
+      },
+    });
 
-    // Increment share/comment count on post
-    await db.$executeRaw`
-      UPDATE "DoctorPost" SET "sharesCount" = "sharesCount" + 1 WHERE "id" = ${postId}
-    `.catch(() => {});
-
-    const newComment = {
-      id: commentId,
-      postId,
-      userId,
-      userName,
-      userAvatar,
-      content: content.trim(),
-      likesCount: 0,
-      dislikesCount: 0,
-      parentId: parentId || null,
-      createdAt: new Date().toISOString(),
-      replies: [],
-      _count: { replies: 0 },
-    };
+    await db.doctorPost
+      .update({
+        where: { id: cleanPostId },
+        data: { sharesCount: { increment: 1 } },
+      })
+      .catch(() => {});
 
     return NextResponse.json({
       success: true,
-      comment: newComment,
+      comment: {
+        ...created,
+        replies: [],
+        _count: { replies: 0 },
+      },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error creating comment:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to post comment' },
@@ -180,11 +132,10 @@ export async function POST(request: Request) {
   }
 }
 
-// 3. PATCH: Reaction on a comment (Like, Dislike)
+// 3. PATCH: Reaction on a comment (Like, Unlike, Dislike, Undislike) — PostgreSQL safe
 export async function PATCH(request: Request) {
   try {
-    await ensureTable();
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { commentId, action } = body;
 
     if (!commentId || !action) {
@@ -194,33 +145,44 @@ export async function PATCH(request: Request) {
       );
     }
 
-    let updateSql = '';
+    const cleanId = String(commentId).trim();
+    const existing = await db.doctorPostComment.findUnique({
+      where: { id: cleanId },
+      select: { id: true, likesCount: true, dislikesCount: true },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, error: 'Comment not found.' },
+        { status: 404 }
+      );
+    }
+
+    let data: { likesCount?: number; dislikesCount?: number };
     if (action === 'LIKE') {
-      updateSql = '"likesCount" = "likesCount" + 1';
+      data = { likesCount: existing.likesCount + 1 };
     } else if (action === 'UNLIKE') {
-      updateSql = '"likesCount" = MAX(0, "likesCount" - 1)';
+      data = { likesCount: Math.max(0, existing.likesCount - 1) };
     } else if (action === 'DISLIKE') {
-      updateSql = '"dislikesCount" = "dislikesCount" + 1';
+      data = { dislikesCount: existing.dislikesCount + 1 };
     } else if (action === 'UNDISLIKE') {
-      updateSql = '"dislikesCount" = MAX(0, "dislikesCount" - 1)';
+      data = { dislikesCount: Math.max(0, existing.dislikesCount - 1) };
     } else {
       return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
     }
 
-    await db.$executeRawUnsafe(`
-      UPDATE "DoctorPostComment" SET ${updateSql} WHERE "id" = '${commentId}'
-    `);
-
-    const updated: any[] = await db.$queryRawUnsafe(`
-      SELECT "likesCount", "dislikesCount" FROM "DoctorPostComment" WHERE "id" = '${commentId}'
-    `);
+    const updated = await db.doctorPostComment.update({
+      where: { id: cleanId },
+      data,
+      select: { likesCount: true, dislikesCount: true },
+    });
 
     return NextResponse.json({
       success: true,
-      likesCount: updated?.[0]?.likesCount ?? 0,
-      dislikesCount: updated?.[0]?.dislikesCount ?? 0,
+      likesCount: updated.likesCount,
+      dislikesCount: updated.dislikesCount,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error updating comment reaction:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to update reaction' },
@@ -228,4 +190,3 @@ export async function PATCH(request: Request) {
     );
   }
 }
-

@@ -8,10 +8,6 @@ const DAY_NAMES_BN = ['রবিবার', 'সোমবার', 'মঙ্গ�
 const DAY_SHORT_BN = ['রবি', 'সোম', 'মঙ্গ', 'বুধ', 'বৃহ', 'শুক্র', 'শনি'];
 const DAY_NAMES_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-// In-Memory query cache for high-speed doctor listing
-const doctorsCache = new Map<string, { data: any; timestamp: number }>();
-const DOCTORS_CACHE_TTL = 45000; // 45 seconds
-
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -79,10 +75,6 @@ export async function GET(request: Request) {
       });
     }
 
-    if (andConditions.length > 0) {
-      where.AND = andConditions;
-    }
-
     // Filter by Fee range
     if (minFee !== undefined || maxFee !== undefined) {
       where.consultationFee = {};
@@ -99,33 +91,36 @@ export async function GET(request: Request) {
       };
     }
 
-    // General text search / specialty filter
-    const searchConditions: any[] = [];
+    // General text search & specialty filter (combined with AND so both apply)
     if (query) {
-      searchConditions.push(
-        { name: { contains: query } },
-        { specialization: { contains: query } },
-        { degrees: { contains: query } },
-        { bio: { contains: query } },
-        { treatedDiseases: { contains: query } },
-        { chamberRoom: { contains: query } },
-        { department: { nameEn: { contains: query } } },
-        { department: { nameBn: { contains: query } } },
-        { hospital: { name: { contains: query } } }
-      );
+      andConditions.push({
+        OR: [
+          { name: { contains: query } },
+          { specialization: { contains: query } },
+          { degrees: { contains: query } },
+          { bio: { contains: query } },
+          { treatedDiseases: { contains: query } },
+          { chamberRoom: { contains: query } },
+          { department: { nameEn: { contains: query } } },
+          { department: { nameBn: { contains: query } } },
+          { hospital: { name: { contains: query } } },
+        ],
+      });
     }
 
     if (specialty) {
-      searchConditions.push(
-        { specialization: { contains: specialty } },
-        { department: { id: specialty } },
-        { department: { nameEn: { contains: specialty } } },
-        { department: { nameBn: { contains: specialty } } }
-      );
+      andConditions.push({
+        OR: [
+          { specialization: { contains: specialty } },
+          { department: { id: specialty } },
+          { department: { nameEn: { contains: specialty } } },
+          { department: { nameBn: { contains: specialty } } },
+        ],
+      });
     }
 
-    if (searchConditions.length > 0) {
-      where.OR = searchConditions;
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     // Execute queries with pagination

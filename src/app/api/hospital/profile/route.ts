@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { invalidateDashboardCache } from '@/lib/hospitalDashboardCache';
@@ -155,6 +156,13 @@ export async function PUT(request: Request) {
     }
 
     invalidateDashboardCache(hospitalId);
+    revalidateTag('hospitals');
+    revalidateTag('home');
+    revalidateTag('doctors');
+    revalidatePath('/');
+    revalidatePath('/hospitals');
+    revalidatePath(`/hospitals/${updatedHospital.slug}`);
+    revalidatePath('/districts');
 
     return NextResponse.json({
       success: true,

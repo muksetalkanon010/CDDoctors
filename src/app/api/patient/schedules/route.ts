@@ -173,18 +173,12 @@ export async function POST(req: Request) {
           },
         });
       }
-    } catch {
-      newSchedule = {
-        id: `local-${Date.now()}`,
-        userId,
-        medicineName: cleanName,
-        dosage: body.dosage,
-        timing: body.timing || 'AFTER_MEAL',
-        scheduledTimesJson: JSON.stringify(cleanTimes),
-        durationDays: parsedDuration,
-        startDate: today,
-        isActive: true,
-      };
+    } catch (dbErr) {
+      console.error('Failed to save medicine schedule:', dbErr);
+      return NextResponse.json(
+        { success: false, error: 'শিডিউল সংরক্ষণ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।' },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({

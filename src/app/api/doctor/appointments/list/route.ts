@@ -17,9 +17,22 @@ export async function GET(request: Request) {
 
     const sessionDoctorId = getDoctorSessionId();
     const staffSession = await getSession().catch(() => null);
-    const isAuthorized =
-      sessionDoctorId === doctorId ||
-      (staffSession && ['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(staffSession.role));
+    const isSuper = Boolean(staffSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(staffSession.role));
+    let isAuthorized = sessionDoctorId === doctorId || isSuper;
+
+    if (!isAuthorized && staffSession && ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(staffSession.role) && staffSession.hospitalId) {
+      const affiliated = await db.doctor.findFirst({
+        where: {
+          id: doctorId,
+          OR: [
+            { hospitalId: staffSession.hospitalId },
+            { schedules: { some: { hospitalId: staffSession.hospitalId, approvalStatus: 'APPROVED' } } },
+          ],
+        },
+        select: { id: true },
+      });
+      isAuthorized = Boolean(affiliated);
+    }
 
     if (!isAuthorized) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

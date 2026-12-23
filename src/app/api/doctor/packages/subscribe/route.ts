@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { db } from '@/lib/db';
 import { getDoctorSessionId } from '@/lib/auth';
 
@@ -84,10 +85,10 @@ export async function POST(request: Request) {
       
     const expiryDate = new Date(baseDate.getTime() + selectedPkg.durationDays * 24 * 60 * 60 * 1000);
 
-    // Atomic transaction: Deduct wallet + update subscription info + create transaction record
-    const [updatedDoctor, transaction] = await db.$transaction([
-      db.doctor.update({
-        where: { id: doctorId },
+    // Atomic conditional transaction prevents double-spend race conditions
+    const result = await db.$transaction(async (tx) => {
+      const debited = await tx.doctor.updateMany({
+        where: { id: doctorId, walletBalance: { gte: selectedPkg.price } },
         data: {
           walletBalance: { decrement: selectedPkg.price },
           activePackageName: packageKey,
@@ -95,8 +96,19 @@ export async function POST(request: Request) {
           subscriptionExpiresAt: expiryDate,
           packageExpiresAt: expiryDate,
         },
-      }),
-      db.walletTransaction.create({
+      });
+      if (debited.count === 0) return null;
+
+      const updatedDoctor = await tx.doctor.findUnique({
+        where: { id: doctorId },
+        select: {
+          walletBalance: true,
+          subscriptionTier: true,
+          subscriptionExpiresAt: true,
+        },
+      });
+
+      const transaction = await tx.walletTransaction.create({
         data: {
           doctorId: doctorId,
           amount: selectedPkg.price,
@@ -105,8 +117,29 @@ export async function POST(request: Request) {
           notes: `${selectedPkg.labelBn} (${selectedPkg.name} — ৳${selectedPkg.price}) মেম্বারশিপ অ্যাক্টিভেশন`,
           status: 'COMPLETED',
         },
-      }),
-    ]);
+      });
+
+      return { updatedDoctor, transaction };
+    });
+
+    if (!result || !result.updatedDoctor) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'আপনার ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই।',
+          current_balance: doctor.walletBalance,
+          required_amount: selectedPkg.price,
+        },
+        { status: 402 }
+      );
+    }
+
+    const { updatedDoctor, transaction } = result;
+
+    revalidateTag('doctors');
+    revalidateTag('home');
+    revalidatePath('/doctors');
+    revalidatePath(`/doctors/${doctorId}`);
 
     return NextResponse.json({
       success: true,

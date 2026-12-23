@@ -83,7 +83,7 @@ function formatRelativeBanglaTime(dateString: string): string {
     if (diffInSeconds < 60) return 'এইমাত্র';
     const diffInMinutes = Math.floor(diffInSeconds / 60);
     if (diffInMinutes < 60) return `${toBanglaDigits(diffInMinutes)} মিনিট আগে`;
-    const diffInHours = Math.floor(diffInSeconds / 60);
+    const diffInHours = Math.floor(diffInSeconds / 3600);
     if (diffInHours < 24) return `${toBanglaDigits(diffInHours)} ঘণ্টা আগে`;
     const diffInDays = Math.floor(diffInHours / 24);
     if (diffInDays === 1) return 'গতকাল';

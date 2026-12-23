@@ -18,8 +18,29 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { action, appointmentId, doctorId, date, chamberName } = body;
 
-    if (doctorSessionId && doctorId && doctorSessionId !== doctorId && !isHospitalOrAdmin) {
+    const isSuper = Boolean(userSession && ['SUPER_ADMIN', 'OWNER_ADMIN'].includes(userSession.role));
+    const isHospitalStaff = Boolean(
+      userSession && ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'].includes(userSession.role)
+    );
+
+    if (doctorSessionId && doctorId && doctorSessionId !== doctorId && !isSuper) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    if (!doctorSessionId && !isSuper && isHospitalStaff && doctorId) {
+      const affiliated = await db.doctor.findFirst({
+        where: {
+          id: doctorId,
+          OR: [
+            { hospitalId: userSession!.hospitalId || '' },
+            { schedules: { some: { hospitalId: userSession!.hospitalId || '', approvalStatus: 'APPROVED' } } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!affiliated) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
     }
 
     if (!action) {
@@ -102,9 +123,32 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'অ্যাপয়েন্টমেন্ট পাওয়া যায়নি।' }, { status: 404 });
     }
 
-    // Prevent Doctor A from modifying Doctor B's appointments
-    if (doctorSessionId && targetAppointment.doctorId !== doctorSessionId && !isHospitalOrAdmin) {
+    // Prevent cross-doctor / cross-hospital appointment modification (including legacy null hospitalId)
+    if (doctorSessionId && targetAppointment.doctorId !== doctorSessionId && !isSuper) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    if (!doctorSessionId && !isSuper && isHospitalStaff) {
+      if (targetAppointment.hospitalId) {
+        if (targetAppointment.hospitalId !== userSession!.hospitalId) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+      } else if (userSession!.hospitalId) {
+        const affiliated = await db.doctor.findFirst({
+          where: {
+            id: targetAppointment.doctorId,
+            OR: [
+              { hospitalId: userSession!.hospitalId },
+              { schedules: { some: { hospitalId: userSession!.hospitalId, approvalStatus: 'APPROVED' } } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!affiliated) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+      } else {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
     }
 
     let updateData: any = {};

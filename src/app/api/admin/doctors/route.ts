@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     await requireAuth(['SUPER_ADMIN', 'OWNER_ADMIN', 'HOSPITAL_ADMIN', 'HOSPITAL_STAFF']);
-    const doctors = await db.doctor.findMany({
+    const rawDoctors = await db.doctor.findMany({
       include: {
         hospital: { select: { id: true, name: true, hospitalType: true } },
         department: { select: { id: true, nameEn: true } },
@@ -16,10 +16,11 @@ export async function GET() {
       },
       orderBy: { createdAt: 'desc' },
     });
-    return NextResponse.json({ doctors });
+    const doctors = rawDoctors.map(({ passwordHash: _omit, ...safe }) => safe);
+    return NextResponse.json({ doctors }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error: any) {
-    // Return empty doctors list with 200 instead of breaking page if auth fails or fallback
-    return NextResponse.json({ doctors: [], error: error.message || 'Unauthorized' });
+    const status = error?.message === 'UNAUTHORIZED' ? 401 : error?.message === 'FORBIDDEN' ? 403 : 500;
+    return NextResponse.json({ doctors: [], error: error.message || 'Unauthorized' }, { status });
   }
 }
 
@@ -124,7 +125,7 @@ export async function POST(request: Request) {
               ? Number(consultationFee)
               : null,
           chamberRoom: chamberRoom || 'Chamber 101',
-          phone: phone || '+880 1800-000000',
+          phone: phone ? String(phone).trim() : null,
           photoUrl: photoUrl || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=400&auto=format&fit=crop&q=80',
           posterUrl: posterUrl || null,
           status: status || 'ACTIVE',
@@ -220,8 +221,9 @@ export async function POST(request: Request) {
     revalidatePath('/hospitals');
     revalidatePath('/districts');
 
-    return NextResponse.json({ success: true, count: createdDoctors.length, doctors: createdDoctors });
+    return NextResponse.json({ success: true, count: createdDoctors.length, doctors: createdDoctors.map(({ passwordHash: _omit, ...safe }) => safe) });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Server error' }, { status: 500 });
+    const status = error?.message === 'UNAUTHORIZED' ? 401 : error?.message === 'FORBIDDEN' ? 403 : 500;
+    return NextResponse.json({ error: error.message || 'Server error' }, { status });
   }
 }

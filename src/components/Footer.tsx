@@ -54,7 +54,7 @@ export default function Footer() {
               <li><Link href="/hospitals" className="hover:text-sky-400 transition-colors">Hospitals Directory</Link></li>
               <li><Link href="/doctors" className="hover:text-sky-400 transition-colors">Specialist Doctors</Link></li>
               <li><Link href="/blood" className="hover:text-sky-400 transition-colors">Blood Donor Directory</Link></li>
-              <li><Link href="/emergency" className="hover:text-sky-400 transition-colors">24/7 Emergency Ambulance</Link></li>
+              <li><Link href="/ambulance" className="hover:text-sky-400 transition-colors">24/7 Emergency Ambulance</Link></li>
               <li><Link href="/doctor/login" className="hover:text-sky-400 transition-colors">Doctor Portal Login</Link></li>
               <li><Link href="/hospital/login" className="hover:text-sky-400 transition-colors">Hospital Counter Desk</Link></li>
             </ul>

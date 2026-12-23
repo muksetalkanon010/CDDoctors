@@ -492,7 +492,7 @@ const DOCTOR_NAME_ALIASES: Array<{ nameEn: string; aliases: string[] }> = [
       degrees: d.degrees,
       department: d.department?.nameBn || d.specialization,
       experienceYears: d.experienceYears,
-      fee: `${d.consultationFee} ৳`,
+      fee: d.consultationFee ? `${d.consultationFee} ৳` : '',
       hospitalName: d.hospital?.name || '',
       hospitalAddress: d.hospital?.address || '',
       chamberRoom: d.chamberRoom,
